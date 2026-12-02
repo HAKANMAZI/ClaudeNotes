@@ -31,11 +31,12 @@ jobs:
         run: |
           set -e
           rm -rf android www && mkdir -p www && cp index.html www/index.html
-          printf '{"appId":"com.hakanmazi.fistakip","appName":"Fiş Takip","webDir":"www"}\n' > capacitor.config.json
+          printf '{"appId":"com.hakanmazi.fistakip","appName":"TrackNote","webDir":"www"}\n' > capacitor.config.json
           npx cap add android
           sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />#' android/app/src/main/AndroidManifest.xml
           sed -i 's#<uses-permission android:name="android.permission.CAMERA" />#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />#' android/app/src/main/AndroidManifest.xml
           npx cap sync android
+          cp -r res/. android/app/src/main/res/  # TrackNote simgesi
           mkdir -p ~/.android && cp imza.keystore ~/.android/debug.keystore  # sabit imza: güncellemeler eskisinin üstüne kurulur
           (cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon)
           cp android/app/build/outputs/apk/debug/app-debug.apk fis-takip-tr.apk
@@ -49,4 +50,4 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release delete fis-takip-v4 --yes --cleanup-tag || true
-          gh release create fis-takip-v4 fis-takip-tr.apk --title "Fiş Takip v4 (Türkçe, son sürüm)" --notes "Telefondan indirip kurun. Eski sürümün üzerine güncellenir."
+          gh release create fis-takip-v4 fis-takip-tr.apk --title "TrackNote v4 (Türkçe, son sürüm)" --notes "Telefondan indirip kurun. Eski sürümün üzerine güncellenir."
