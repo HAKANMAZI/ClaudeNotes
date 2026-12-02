@@ -37,7 +37,9 @@ jobs:
           sed -i 's#<uses-permission android:name="android.permission.CAMERA" />#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />#' android/app/src/main/AndroidManifest.xml
           npx cap sync android
           cp -r res/. android/app/src/main/res/  # TrackNote simgesi
-          mkdir -p ~/.android && cp imza.keystore ~/.android/debug.keystore  # sabit imza: güncellemeler eskisinin üstüne kurulur
+          # Sabit imza: build.gradle'a kendi anahtarımızı yazarız; böylece her güncelleme eskisinin üstüne kurulur
+          sed -i "0,/^android {/s//android {\n    signingConfigs { debug { storeFile file('..\/..\/imza.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }/" android/app/build.gradle
+          grep -n "imza.keystore" android/app/build.gradle
           (cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon)
           cp android/app/build/outputs/apk/debug/app-debug.apk fis-takip-tr.apk
       - uses: actions/upload-artifact@v4
