@@ -11,5 +11,6 @@ Sekmeler: Takvim, Ajanda, Finans (istatistikler dahil), Öneriler.
 v2 ve v1 dondurulmuştur (`../v2`, `../v1`).
 
 ## v4 yenilikleri (2 Aralık 2026)
-- Ajanda sekmesi kaldırıldı. Sekmeler: 🛒 Takvim (harcama), 💰 Finans, 📔 Günlük, 📌 Notlar, ⏰ Yaklaşanlar (toplantı, hatırlatma, ödemeler), 💡 Öneriler.
-- Her sekmenin kendi takvimi var; takvim yalnızca o sekmenin kayıtlarını gösterir.
+- Ajanda sekmesi kaldırıldı. Sekmeler: 🗓️ Takvim (filtreli: harcama, finans, günlük, toplantı, not, hatırlatma), 💰 Finans, 📔 Günlük, 📌 Notlar, ⏰ Yaklaşan, 🕊️ Özgürlük, 🏠 Varlıklar, 💡 Öneriler.
+- 🕊️ Finansal özgürlük: %4 kuralı (yıllık harcama × 25), özgürlük tarihi, bileşik getiri projeksiyonu, reel getiri; parametreler kayıtlardan otomatik.
+- 🏠 Varlıklarım: alış fiyatının TÜFE'ye göre bugünkü karşılığı ve piyasa değeriyle reel kazanç/kayıp.
