@@ -9,3 +9,4 @@
 - [HakEngine](HakEngine/): HakEngine, SQL Server ve Oracle mimarisine benzer eğitim amaçlı veritabanı motoru (v2: JOIN, B+ ağacı indeks, EXPLAIN, alt sorgu, VIEW; v1: temel motor)
 - [hakterm](hakterm/): HakTerm, MobaXterm benzeri SSH + SFTP istemcisi (v3: şık koyu arayüz ve temalar; v2: renkler, vim/htop; v1: temel sürüm)
 - [slipper-strike](slipper-strike/): Slipper Strike (Terlik Kaçışı), anne terlik atar çocuk kaçar; komik web oyunu (v2: kombo, güçlendirmeler, baba olayı; v1: sekiz bölüm, sesli)
+- [benim-ai](benim-ai/): Benim AI, telefonda internetsiz çalışan kişisel yapay zeka asistanı (Android APK, Gemma modeli, ad/kişilik ayarı)
