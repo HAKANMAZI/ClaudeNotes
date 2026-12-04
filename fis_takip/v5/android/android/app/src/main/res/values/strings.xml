@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">TrackNote</string>
+    <string name="title_activity_main">TrackNote</string>
+    <string name="package_name">com.hakanmazi.fistakip</string>
+    <string name="custom_url_scheme">com.hakanmazi.fistakip</string>
+</resources>

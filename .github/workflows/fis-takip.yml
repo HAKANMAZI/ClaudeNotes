@@ -1,11 +1,11 @@
-# Fiş Takip v4: Türkçe Android APK'sını derler ve Releases'a koyar.
-# v1 dondurulmuştur; APK'ları Releases → fis-takip etiketinde durur.
-name: Fiş Takip Android APK
+# TrackNote v5: depodaki kalıcı Android projesinden Türkçe APK derler ve Releases'a koyar.
+# v1–v4 dondurulmuştur; APK'ları Releases'ta kendi etiketlerinde durur.
+name: TrackNote v5 Android APK
 on:
   push:
     branches: [main]
     paths:
-      - "fis_takip/v4/android/**"
+      - "fis_takip/v5/android/**"
       - ".github/workflows/fis-takip.yml"
   workflow_dispatch:
 permissions:
@@ -15,7 +15,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: fis_takip/v4/android
+        working-directory: fis_takip/v5/android
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,29 +27,20 @@ jobs:
           java-version: 17
       - name: Bağımlılıkları kur
         run: npm ci
-      - name: Türkçe APK derle
+      - name: Web kodunu Android projesine kopyala
+        run: npx cap sync android
+      - name: APK derle (sabit imza)
         run: |
-          set -e
-          rm -rf android www && mkdir -p www && cp index.html www/index.html
-          printf '{"appId":"com.hakanmazi.fistakip","appName":"TrackNote","webDir":"www"}\n' > capacitor.config.json
-          npx cap add android
-          sed -i 's#<uses-permission android:name="android.permission.INTERNET" />#<uses-permission android:name="android.permission.INTERNET" />\n    <uses-permission android:name="android.permission.CAMERA" />#' android/app/src/main/AndroidManifest.xml
-          sed -i 's#<uses-permission android:name="android.permission.CAMERA" />#<uses-permission android:name="android.permission.CAMERA" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" />\n    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />#' android/app/src/main/AndroidManifest.xml
-          npx cap sync android
-          cp -r res/. android/app/src/main/res/  # TrackNote simgesi
-          # Sabit imza: build.gradle'a kendi anahtarımızı yazarız; böylece her güncelleme eskisinin üstüne kurulur
-          sed -i "0,/^android {/s//android {\n    signingConfigs { debug { storeFile file('..\/..\/imza.keystore'); storePassword 'android'; keyAlias 'androiddebugkey'; keyPassword 'android' } }/" android/app/build.gradle
-          grep -n "imza.keystore" android/app/build.gradle
-          (cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon)
-          cp android/app/build/outputs/apk/debug/app-debug.apk fis-takip-tr.apk
+          cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk ../fis-takip-tr.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: FisTakip-v4-apk
-          path: fis_takip/v4/android/fis-takip-tr.apk
-      # Sabit indirme linki: .../releases/download/fis-takip-v4/fis-takip-tr.apk
+          name: TrackNote-v5-apk
+          path: fis_takip/v5/android/fis-takip-tr.apk
+      # Sabit indirme linki: .../releases/download/fis-takip-v5/fis-takip-tr.apk
       - name: Sabit linke koy
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete fis-takip-v4 --yes --cleanup-tag || true
-          gh release create fis-takip-v4 fis-takip-tr.apk --title "TrackNote v4 (Türkçe, son sürüm)" --notes "Telefondan indirip kurun. Eski sürümün üzerine güncellenir."
+          gh release delete fis-takip-v5 --yes --cleanup-tag || true
+          gh release create fis-takip-v5 fis-takip-tr.apk --title "TrackNote v5 (Türkçe, son sürüm)" --notes "Telefondan indirip kurun. Eski sürümün (v4) üzerine güncellenir."
