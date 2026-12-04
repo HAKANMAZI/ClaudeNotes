@@ -16,3 +16,4 @@ v2 ve v1 dondurulmuştur (`../v2`, `../v1`).
 - 🏠 Varlıklarım: alış fiyatının TÜFE'ye göre bugünkü karşılığı ve piyasa değeriyle reel kazanç/kayıp.
 - Uygulamanın adı **TrackNote** oldu, yeni simge (tracknote-icon.png).
 - Not, günlük, toplantı ve hatırlatmalara 📷 fotoğraf / 🎥 video eklenebilir (claude.ai: assets deposu; Android: cihaz içi veritabanı).
+- ⚙️ Ayarlar (sağ üst): dil seçimi, isteğe bağlı 4 haneli PIN kilidi (SHA-256 özet, otomatik kilit), yedek/API anahtarı, kısa kullanım kılavuzu.
