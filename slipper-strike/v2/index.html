@@ -66,7 +66,7 @@ const SFX={
   shield(){tone(1800,1700,.35,'triangle',.2);tone(2600,2500,.3,'sine',.12);tone(1200,1150,.4,'sine',.1)},
   miss(){noise(.12,.25,500,150)},
   vase(){noise(.35,.5,4000,800,0,.7);for(let i=0;i<5;i++)tone(2500+Math.random()*2500,2000,.15,'triangle',.08,.05+i*.05)},
-  cat(){meow(0,true);meow(.9,false)},
+  cat(){meow(0,true)},
   grandpa(){},
   baby(){},
   tea(){[880,1100,1320].forEach((f,i)=>tone(f,f,.2,'sine',.18,i*.09))},
@@ -107,24 +107,48 @@ const KID_OW=["Ouch!","Ow, ow, ow!","Owwie!","Aaah! Mommy!","Ow! That hurts!","O
 function kidHurt(line){if(Math.random()<.6)speak(pick(KID_OW),1.25,1.05,true)}
 const MOM_SHOUT=["Hey!","Come here!","You!","Stop right there!","Gotcha!","Don't you run!"];
 function momThrow(){if(Math.random()<.5)speak(pick(MOM_SHOUT),1.0,1.1,false)}
-// realistic-ish cat meow: pitch + formant sweep (m-i-a-o-w)
+// additive "mi-a-ow" cat meow: harmonics shaped by moving formants
+function genMeow(sr,o){
+  o=Object.assign({dur:.75,f0:600,peak:1.45,end:.8,seed:1},o||{});
+  let sd=o.seed;const rnd=()=>{sd=(sd*16807)%2147483647;return sd/2147483647};
+  const n=Math.floor(sr*o.dur),out=new Float32Array(n);
+  const lerp=(a,b,x)=>a+(b-a)*x;
+  const keys=[[0,350,1500,2900],[.12,600,1900,3000],[.35,1150,2100,3200],[.65,900,1500,2900],[1,650,1050,2700]];
+  const form=x=>{for(let i=1;i<keys.length;i++)if(x<=keys[i][0]){const a=keys[i-1],b=keys[i],u=(x-a[0])/(b[0]-a[0]),s=u*u*(3-2*u);return[lerp(a[1],b[1],s),lerp(a[2],b[2],s),lerp(a[3],b[3],s)]}return keys[keys.length-1].slice(1)};
+  const res=(f,F,B)=>1/(1+Math.pow((f-F)/(B/2),2));
+  const ph=new Float64Array(24);let jit=0,nz=0,lp=0;
+  for(let i=0;i<n;i++){
+    const x=i/n,tt=i/sr;
+    // pitch contour: rise, hold, fall
+    let c=x<.3?lerp(1,o.peak,Math.sin(x/.3*Math.PI/2)):x<.6?o.peak:lerp(o.peak,o.end,(x-.6)/.4);
+    if(i%64===0)jit+=(rnd()-.5)*.004;jit*=.995;
+    const f0=o.f0*c*(1+.018*Math.sin(2*Math.PI*5.5*tt)+jit);
+    const [F1,F2,F3]=form(x);
+    let s=0;
+    for(let h=1;h<=24;h++){const f=h*f0;if(f>9000)break;
+      ph[h]+=2*Math.PI*f/sr;
+      const g=Math.pow(h,-1.1)*(1.0*res(f,F1,F1*.35)+.6*res(f,F2,F2*.22)+.25*res(f,F3,350)+.04);
+      s+=g*Math.sin(ph[h]);}
+    // breath noise
+    nz=nz*.6+(rnd()*2-1)*.4;s+=nz*.05;
+    // nasal onset: lowpass that opens up
+    const open=Math.min(1,x/.12);lp+= (s-lp)*(0.08+0.92*open);
+    let env=Math.min(1,x/.05)*(x<.12?lerp(.25,1,x/.12):1)*(x>.8?Math.pow(1-(x-.8)/.2,1.5):1);
+    out[i]=lp*env;
+  }
+  let m=0;for(const v of out)m=Math.max(m,Math.abs(v));for(let i=0;i<n;i++)out[i]=out[i]/m*.8;
+  return out;
+}
+
+let meowBufs=null;
+function meowInit(){if(meowBufs||!AC)return;meowBufs=[{},{f0:520,peak:1.6,dur:.9,seed:7},{f0:700,peak:1.3,dur:.55,seed:3},{f0:620,peak:1.5,dur:.7,seed:11}].map(op=>{const d=genMeow(AC.sampleRate,op),bf=AC.createBuffer(1,d.length,AC.sampleRate);bf.getChannelData(0).set(d);return bf})}
 function meow(delay=0,angry=false){
-  if(!AC||muted)return;const t0=AC.currentTime+delay,d=angry?.8:.65;
-  const o=AC.createOscillator();o.type='sawtooth';
-  const p=angry?380:480;
-  o.frequency.setValueAtTime(p,t0);o.frequency.linearRampToValueAtTime(p*1.5,t0+d*.35);o.frequency.linearRampToValueAtTime(p*1.15,t0+d*.75);o.frequency.linearRampToValueAtTime(p*.9,t0+d);
-  const vib=AC.createOscillator(),vg=AC.createGain();vib.frequency.value=6;vg.gain.value=angry?25:12;vib.connect(vg).connect(o.frequency);
-  const mix=AC.createGain();
-  [[350,950,600,0,1],[2300,1500,1000,0,.7],[3200,2800,2500,0,.3]].forEach(([a,b,c,_,gv])=>{
-    const f=AC.createBiquadFilter();f.type='bandpass';f.Q.value=7;
-    f.frequency.setValueAtTime(a,t0);f.frequency.linearRampToValueAtTime(b,t0+d*.4);f.frequency.linearRampToValueAtTime(c,t0+d);
-    const g=AC.createGain();g.gain.value=gv;o.connect(f).connect(g).connect(mix);
-  });
-  const lp=AC.createBiquadFilter();lp.type='lowpass';lp.frequency.value=4000;
-  const env=AC.createGain();env.gain.setValueAtTime(.001,t0);env.gain.linearRampToValueAtTime(.08,t0+.06);env.gain.linearRampToValueAtTime(.9,t0+d*.3);env.gain.setValueAtTime(.9,t0+d*.6);env.gain.exponentialRampToValueAtTime(.001,t0+d);
-  mix.connect(lp).connect(env).connect(AC.destination);
-  o.start(t0);vib.start(t0);o.stop(t0+d+.05);vib.stop(t0+d+.05);
-  if(angry)noise(.5,.18,6000,3000,d+.02,.5);
+  if(!AC||muted)return;meowInit();
+  const src=AC.createBufferSource(),g=AC.createGain();src.buffer=angry?meowBufs[1]:pick([meowBufs[0],meowBufs[2],meowBufs[3]]);
+  src.playbackRate.value=.94+Math.random()*.12;g.gain.value=angry?.55:.4;src.connect(g).connect(AC.destination);src.start(AC.currentTime+delay);
+  if(angry){const t0=AC.currentTime+delay+src.buffer.duration+.05,len=Math.floor(AC.sampleRate*.45),b=AC.createBuffer(1,len,AC.sampleRate),d=b.getChannelData(0);
+    for(let i=0;i<len;i++){const x=i/len;d[i]=(Math.random()*2-1)*Math.min(1,x*12)*Math.pow(1-x,1.2)}
+    const ns=AC.createBufferSource(),hp=AC.createBiquadFilter(),ng=AC.createGain();ns.buffer=b;hp.type='highpass';hp.frequency.value=2500;ng.gain.value=.25;ns.connect(hp).connect(ng).connect(AC.destination);ns.start(t0)}
 }
 function momSay(txt,ttl){momB={txt,ttl};speak(txt,1.0,1.1,false)}
 
