@@ -2,7 +2,9 @@
 
 İki telefon arasında internetsiz, hızlı dosya ve video gönderme.
 
-- Cihazı **Bluetooth** ile bulur, aktarımı **Wi-Fi Direct / aynı Wi-Fi** üzerinden yapar (Google Nearby Connections).
+- **Aynı Wi-Fi** yeterli: Bluetooth kapalı olsa da çalışır (NSD + TCP, `WifiAktarim.kt`).
+- **Bluetooth** açıksa Wi-Fi ağı olmadan da çalışır (Google Nearby, `YakinAktarim.kt`).
+- İkisi de açıksa aynı telefon için Wi-Fi tercih edilir.
 - İnternet gerekmez.
 - Birden çok dosya seçilebilir; galeriden **Paylaş > Aktar** ile de gönderilir.
 - Gelen dosyalar: **İndirilenler/Aktar** klasörü.
