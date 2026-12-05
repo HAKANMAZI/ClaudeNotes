@@ -689,6 +689,7 @@ const KK_TR=[["🗓️ Takvim","Harcamalar ve tüm kayıtlar takvimde. Üstteki 
  ["🏠 Varlıklar","Araba, ev, altın gibi varlıkları alış tarihi ve fiyatıyla ekle; TÜFE'ye göre bugün olması gereken fiyatı gör. Piyasa değeri girersen reel kâr/zarar çıkar."],
  ["🔍 Arama ve geçmiş","Arama kutusu notlarda, toplantılarda ve harcamalarda arar. 📜 Geçmiş her türün tüm kayıtlarını ay ay sıralar."],
  ["📈 Enflasyon","Varlıklar ve Özgürlük sekmesinin üstündeki 🔄 Yenile, son açıklanan aylık TÜFE'yi TÜİK verisinden (Android'de TCMB tablosu) çeker. Çekemezse ✎ ile ayı ve oranı elle gir."],
+ ["🤖 Yapay zekâ","Android'de fiş okuma ve öneriler için Ayarlar'dan Claude, ChatGPT, Gemini ya da DeepSeek seç ve kendi API anahtarını gir. DeepSeek fotoğraf okuyamaz."],
  ["🔒 PIN kilidi","Buradan isteğe bağlı 4 haneli PIN açabilirsin. PIN'i unutursan Android'de uygulama verisini silmen gerekir; bu yüzden önce yedek al."]];
 function openSettings(){if(kilitli)return;document.querySelectorAll(".ov").forEach(x=>x.remove());const L2=window.LANG==="en",pin=!!(PN&&PN.h),and=typeof window.ftPanel==="function";
   const d=ov(`<div class="md ayr"><div class="row" style="align-items:center"><b style="font-size:18px">⚙️ Ayarlar</b><button class="g" id="sx" style="padding:4px 12px">×</button></div>
@@ -701,8 +702,9 @@ function openSettings(){if(kilitli)return;document.querySelectorAll(".ov").forEa
    ${and?`<div class="ays"><b>💾 Yedek</b><div class="mu" style="font-size:12.5px;margin:2px 0 6px" id="sdur"></div>
     <div class="sbt"><button class="g" id="syal">⬇️ Yedek al</button><button class="g" id="syyk">⬆️ Yedek yükle</button></div>
     <div class="mu" style="font-size:12px;margin-top:6px">Veriler bu telefonda durur. Telefon değiştirirken ya da claude.ai'ye taşırken yedek al / yükle kullan.</div></div>
-   <div class="ays"><b>🔑 Claude API anahtarı</b> <span class="mu">(fiş fotoğrafı okumak için)</span><div class="mu" style="font-size:12.5px;margin:2px 0 6px" id="skd"></div>
-    <div class="row" style="align-items:center"><input id="skey" type="password" placeholder="sk-ant-..." autocomplete="off" style="flex:1;margin:0"><button id="skeyk" style="flex:none">Kaydet</button></div></div>`:""}
+   <div class="ays"><b>🤖 Yapay zekâ</b> <span class="mu">(fiş okuma ve öneriler)</span><div class="mu" style="font-size:12.5px;margin:2px 0 6px">Kullanılacak: kendi API anahtarın, ücret kendi hesabından düşer.</div>
+    <div class="seg" style="grid-template-columns:repeat(4,1fr)" id="aiseg"></div><div id="ailist" style="margin-top:6px"></div>
+    <div class="mu" style="font-size:12px;margin-top:6px">Anahtar alınan yerler: Claude → console.anthropic.com · ChatGPT → platform.openai.com · Gemini → aistudio.google.com · DeepSeek → platform.deepseek.com. DeepSeek fotoğraf okuyamaz; fiş fotoğrafında anahtarı olan diğer sağlayıcı kullanılır.</div></div>`:""}
    <div class="ays"><b>📖 Kullanım kılavuzu</b>${KK_TR.map(([t,x])=>`<details class="kk"><summary>${t}</summary><div>${x}</div></details>`).join("")}</div>
    <div class="mu" style="text-align:center;font-size:12px;margin-top:8px">TrackNote · sürüm 5</div></div>`);
   const q=i=>d.querySelector("#"+i);q("sx").onclick=()=>d.remove();
@@ -711,9 +713,18 @@ function openSettings(){if(kilitli)return;document.querySelectorAll(".ov").forEa
   if(pin){q("soto").onchange=async e=>{await pinSave({...PN,oto:+e.target.value});tost("Kaydedildi")};
     q("sdeg").onclick=()=>{d.remove();pinDogrula("Değiştirmek için mevcut PIN'i gir",()=>pinKur(()=>openSettings()))};
     q("skil").onclick=()=>{d.remove();pinLock()}}
-  if(and){const E=i=>document.getElementById(i),dur=()=>{const t=(E("fts")||{}).textContent||"",k=t.split("·");q("sdur").textContent=(k[1]||t).trim();q("skd").textContent=/yok/i.test(k[0]||"")?"Anahtar girilmedi ✗":"Anahtar kayıtlı ✓"};dur();if(window.ftSync){window.ftSync();setTimeout(dur,300)}
+  if(and){const E=i=>document.getElementById(i),dur=()=>{const t=(E("fts")||{}).textContent||"",k=t.split("·");q("sdur").textContent=(k[1]||t).trim()};dur();if(window.ftSync){window.ftSync();setTimeout(dur,300)}
     q("syal").onclick=()=>E("ftex")&&E("ftex").click();q("syyk").onclick=()=>E("ftim")&&E("ftim").click();
-    q("skeyk").onclick=()=>{const v=q("skey").value.trim();if(!v){tost("Anahtarı yapıştır");return}if(E("ftk")&&E("ftsv")){E("ftk").value=v;E("ftsv").click();q("skey").value="";setTimeout(dur,400);tost("Anahtar kaydedildi ✓")}}}}
+    /* Yapay zekâ sağlayıcıları: seçim + her biri için anahtar ve model */
+    const AI=window.ftAI;if(AI){const ciz=()=>{const L=AI.list(),pr=AI.prov();
+      q("aiseg").innerHTML=L.map(x=>`<button data-pv="${x.id}" class="${x.id===pr?"":"g"}" style="font-size:12.5px!important;padding:7px 2px!important">${x.ad}</button>`).join("");
+      q("ailist").innerHTML=L.map(x=>`<details class="kk"${x.id===pr&&!x.var?" open":""}><summary>${x.ad} <span class="mu" style="font-weight:400">${x.var?"✓ anahtar kayıtlı":"✗ anahtar yok"}${x.img?"":" · yalnız metin"}</span></summary>
+        <div class="row" style="align-items:center;margin-top:6px"><input data-ak="${x.id}" type="password" placeholder="${x.var?"Yeni anahtar (değiştirmek için)":"API anahtarını yapıştır"}" autocomplete="off" style="flex:1;margin:0"><button data-aks="${x.id}" style="flex:none">Kaydet</button></div>
+        <div class="row" style="align-items:center;margin-top:6px"><span class="mu" style="font-size:12px;flex:none">Model</span><input data-am="${x.id}" value="${esc(x.model)}" placeholder="${esc(x.vmodel)}" style="flex:1;margin:0;font-size:13px;padding:5px 8px">${x.var?`<button class="g" data-akd="${x.id}" style="flex:none;color:#c8504a">Sil</button>`:""}</div></details>`).join("");
+      q("aiseg").querySelectorAll("[data-pv]").forEach(b=>b.onclick=()=>{AI.setProv(b.dataset.pv);tost(b.textContent+" seçildi");ciz()});
+      q("ailist").querySelectorAll("[data-aks]").forEach(b=>b.onclick=()=>{const id=b.dataset.aks,v=q("ailist").querySelector(`[data-ak="${id}"]`).value.trim();if(!v){tost("Anahtarı yapıştır");return}AI.setKey(id,v);tost("Anahtar kaydedildi ✓");ciz()});
+      q("ailist").querySelectorAll("[data-am]").forEach(e=>e.onchange=()=>{AI.setModel(e.dataset.am,e.value.trim());tost("Model kaydedildi")});
+      q("ailist").querySelectorAll("[data-akd]").forEach(b=>b.onclick=()=>{AI.setKey(b.dataset.akd,"");tost("Anahtar silindi");ciz()})};ciz()}}}
 window.openSettings=openSettings;
 /* ================= GÖREV: alışkanlık takibi (haftalık ızgara, liste, istatistik) + su takipçisi ================= */
 /* Bir görev kaydı: {id, gor:true, ad, acik, renk, tur:"b"(yaptım/yapmadım)|"n"(sayısal), hedef, birim, kotu (hedef üst sınır),

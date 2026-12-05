@@ -14,29 +14,53 @@ var db={collection:function(){return{
   get:function(){return all().then(function(a){return{docs:(a||[]).map(function(x){return{data:function(){return x}}})}})},
   doc:function(id){return{set:function(x){return tx("readwrite",function(s){return s.put(x,id)})},delete:function(){return tx("readwrite",function(s){return s.delete(id)})}}}}}};
 /* Anahtar yoksa pencere açar; girilince işlem kaldığı yerden devam eder */
-function askKey(){return new Promise(function(ok,no){var w=document.createElement("div");w.setAttribute("style","position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;font:14px system-ui");
-  w.innerHTML='<div style="background:#1c1c1e;color:#eee;border:1px solid #555;border-radius:12px;padding:16px;width:min(340px,calc(100vw - 32px))"><b>Claude için API anahtarı gir</b><div style="color:#aaa;font-size:13px;margin:6px 0 10px">Fiş okuma ve öneriler senin Anthropic API anahtarınla yapılır, ücreti senin hesabından düşer. Anahtar sadece bu tarayıcıda saklanır.</div><input id="akk" type="password" placeholder="sk-ant-..." autocomplete="off" style="width:100%;box-sizing:border-box;padding:8px;margin-bottom:10px"><div style="display:flex;gap:8px"><button id="akx" style="flex:1;padding:8px">İptal</button><button id="akok" style="flex:1;padding:8px">Kaydet ve devam et</button></div></div>';
+function askKey(p){p=p||"claude";var A={claude:["Claude","Anthropic","sk-ant-..."],openai:["ChatGPT","OpenAI","sk-..."],gemini:["Gemini","Google AI Studio","AIza..."],deepseek:["DeepSeek","DeepSeek","sk-..."]}[p];return new Promise(function(ok,no){var w=document.createElement("div");w.setAttribute("style","position:fixed;inset:0;z-index:100000;background:rgba(0,0,0,.6);display:flex;align-items:center;justify-content:center;font:14px system-ui");
+  w.innerHTML='<div style="background:#1c1c1e;color:#eee;border:1px solid #555;border-radius:12px;padding:16px;width:min(340px,calc(100vw - 32px))"><b>'+A[0]+' için API anahtarı gir</b><div style="color:#aaa;font-size:13px;margin:6px 0 10px">Fiş okuma ve öneriler senin '+A[1]+' API anahtarınla yapılır, ücreti senin hesabından düşer. Anahtar sadece bu telefonda saklanır.</div><input id="akk" type="password" placeholder="'+A[2]+'" autocomplete="off" style="width:100%;box-sizing:border-box;padding:8px;margin-bottom:10px"><div style="display:flex;gap:8px"><button id="akx" style="flex:1;padding:8px">İptal</button><button id="akok" style="flex:1;padding:8px">Kaydet ve devam et</button></div></div>';
   document.body.appendChild(w);var i=w.querySelector("#akk");i.focus();
   w.querySelector("#akx").onclick=function(){w.remove();no(new Error("API anahtarı girilmedi."))};
-  w.querySelector("#akok").onclick=function(){var v=i.value.trim();if(!v){i.focus();return}localStorage.setItem(KK,v);w.remove();sync();ok(v)}})}
+  w.querySelector("#akok").onclick=function(){var v=i.value.trim();if(!v){i.focus();return}localStorage.setItem(AIP[p].kk,v);w.remove();sync();ok(v)}})}
 function b64(b){return new Promise(function(ok){var f=new FileReader();f.onload=function(){ok(String(f.result).split(",")[1])};f.readAsDataURL(b)})}
-/* Claude çağrısı: fotoğraf + metin gönderir, ücret kullanıcının hesabından düşer */
-async function sample(input,o){o=o||{};var key=localStorage.getItem(KK);
-  if(!key)key=await askKey();
-  var imgs=await Promise.all((o.images||[]).map(b64));
-  var content=imgs.map(function(d){return{type:"image",source:{type:"base64",media_type:"image/jpeg",data:d}}});
-  content.push({type:"text",text:typeof input==="string"?input:JSON.stringify(input)});
-  var r=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},body:JSON.stringify({model:MODEL,max_tokens:6000,messages:[{role:"user",content:content}]})});
-  var j=await r.json().catch(function(){return{}});
-  if(!r.ok){if(r.status===401){localStorage.removeItem(KK);sync();throw new Error("API anahtarı geçersiz. Tekrar denediğinde yeni anahtar sorulacak.")}if(r.status===429)throw new Error("rate limit: biraz sonra tekrar dene.");throw new Error((j.error&&j.error.message)||"API hatası ("+r.status+")")}
-  return{text:j.content.filter(function(c){return c.type==="text"}).map(function(c){return c.text}).join(""),truncated:j.stop_reason==="max_tokens"}}
+/* Yapay zekâ çağrısı: seçili sağlayıcıya (Claude, ChatGPT, Gemini, DeepSeek) fotoğraf + metin gönderir; ücret kullanıcının hesabından düşer */
+var AIP={claude:{ad:"Claude",kk:KK,model:MODEL,img:true},openai:{ad:"ChatGPT",kk:"ft_key_openai",model:"gpt-4o-mini",img:true},gemini:{ad:"Gemini",kk:"ft_key_gemini",model:"gemini-2.5-flash",img:true},deepseek:{ad:"DeepSeek",kk:"ft_key_deepseek",model:"deepseek-chat",img:false}};
+function aiKey(p){return localStorage.getItem(AIP[p].kk)||""}
+function aiModel(p){return localStorage.getItem("ft_model_"+p)||AIP[p].model}
+function aiProv(){var p=localStorage.getItem("ft_prov");return AIP[p]?p:"claude"}
+/* Android'de yerel HTTP (CORS yok), tarayıcıda fetch */
+async function aiPost(url,headers,body){var C=window.Capacitor,H=C&&C.isNativePlatform&&C.isNativePlatform()&&C.Plugins&&C.Plugins.CapacitorHttp;
+  if(H){var r=await H.post({url:url,headers:headers,data:body,connectTimeout:30000,readTimeout:120000});var d=r.data;if(typeof d==="string"){try{d=JSON.parse(d)}catch(e){d={}}}return{ok:r.status>=200&&r.status<300,status:r.status,j:d||{}}}
+  var f=await fetch(url,{method:"POST",headers:headers,body:JSON.stringify(body)});return{ok:f.ok,status:f.status,j:await f.json().catch(function(){return{}})}}
+async function sample(input,o){o=o||{};var p=aiProv(),hasImg=(o.images||[]).length>0;
+  /* DeepSeek fotoğraf okuyamaz: fotoğraf varsa anahtarı olan başka sağlayıcıya geç */
+  if(hasImg&&!AIP[p].img){var alt=["claude","openai","gemini"].filter(function(x){return aiKey(x)})[0];if(!alt)throw new Error("DeepSeek fotoğraf okuyamaz. Fiş için Ayarlar'dan Claude, ChatGPT ya da Gemini anahtarı ekle.");p=alt}
+  var key=aiKey(p);if(!key)key=await askKey(p);
+  var imgs=await Promise.all((o.images||[]).map(b64)),txt=typeof input==="string"?input:JSON.stringify(input),m=aiModel(p),r,text="",kesik=false;
+  if(p==="claude"){var c=imgs.map(function(d){return{type:"image",source:{type:"base64",media_type:"image/jpeg",data:d}}});c.push({type:"text",text:txt});
+    r=await aiPost("https://api.anthropic.com/v1/messages",{"content-type":"application/json","x-api-key":key,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-access":"true"},{model:m,max_tokens:6000,messages:[{role:"user",content:c}]});
+    if(r.ok){text=(r.j.content||[]).filter(function(x){return x.type==="text"}).map(function(x){return x.text}).join("");kesik=r.j.stop_reason==="max_tokens"}}
+  else if(p==="gemini"){var parts=imgs.map(function(d){return{inline_data:{mime_type:"image/jpeg",data:d}}});parts.push({text:txt});
+    r=await aiPost("https://generativelanguage.googleapis.com/v1beta/models/"+encodeURIComponent(m)+":generateContent",{"content-type":"application/json","x-goog-api-key":key},{contents:[{role:"user",parts:parts}],generationConfig:{maxOutputTokens:6000}});
+    if(r.ok){var cd=(r.j.candidates||[])[0]||{};text=((cd.content||{}).parts||[]).map(function(x){return x.text||""}).join("");kesik=cd.finishReason==="MAX_TOKENS"}}
+  else{var url=p==="openai"?"https://api.openai.com/v1/chat/completions":"https://api.deepseek.com/chat/completions";
+    var cc=p==="openai"?imgs.map(function(d){return{type:"image_url",image_url:{url:"data:image/jpeg;base64,"+d}}}).concat([{type:"text",text:txt}]):txt;
+    r=await aiPost(url,{"content-type":"application/json","authorization":"Bearer "+key},{model:m,max_tokens:p==="deepseek"?8000:6000,messages:[{role:"user",content:cc}]});
+    if(r.ok){var ch=(r.j.choices||[])[0]||{};text=(ch.message||{}).content||"";kesik=ch.finish_reason==="length"}}
+  if(!r.ok){var em=(r.j.error&&(r.j.error.message||r.j.error))||(Array.isArray(r.j)&&r.j[0]&&r.j[0].error&&r.j[0].error.message)||"";
+    if(r.status===401||r.status===403){localStorage.removeItem(AIP[p].kk);sync();throw new Error(AIP[p].ad+" anahtarı geçersiz. Ayarlar'dan yenisini gir.")}
+    if(r.status===429)throw new Error(AIP[p].ad+": istek sınırı ya da bakiye yetersiz; biraz sonra dene.");
+    if(r.status===404)throw new Error(AIP[p].ad+": model bulunamadı ("+m+"). Ayarlar'dan model adını değiştir.");
+    throw new Error(AIP[p].ad+" hatası ("+r.status+") "+String(em).slice(0,200))}
+  return{text:text,truncated:kesik}}
+/* Ayarlar ekranı için: sağlayıcı bilgisi, anahtar ve model kaydı */
+window.ftAI={list:function(){return Object.keys(AIP).map(function(k){return{id:k,ad:AIP[k].ad,var:!!aiKey(k),img:AIP[k].img,model:aiModel(k),vmodel:AIP[k].model}})},prov:aiProv,
+  setProv:function(p){if(AIP[p])localStorage.setItem("ft_prov",p)},setKey:function(p,v){if(AIP[p]){v?localStorage.setItem(AIP[p].kk,v):localStorage.removeItem(AIP[p].kk);sync()}},
+  setModel:function(p,v){if(AIP[p]){v&&v!==AIP[p].model?localStorage.setItem("ft_model_"+p,v):localStorage.removeItem("ft_model_"+p)}}};
 sample.json=async function(i,o){var t=(await sample(i,o)).text;return JSON.parse(t.slice(t.indexOf("{"),t.lastIndexOf("}")+1))};
 sample.limits=async function(){return{images:true}};
 var M={db:db,user:{id:async function(){return"yerel"}},sample:sample};
 window.claude={use:async function(n){return M[n]||null}};
 window.ftPanel=function(o){panel(o)};
 function panel(open){var p=document.getElementById("ftp");if(!p)return;p.style.display=open?"block":(p.style.display==="block"?"none":"block");sync()}
-window.ftSync=function(){sync()};function sync(){var s=document.getElementById("fts");if(!s)return;var k=localStorage.getItem(KK);all().then(function(a){s.textContent=(k?"Anahtar kayıtlı ✓":"Anahtar yok ✗")+" · "+(a||[]).length+" kayıt bu telefonda"})}
+window.ftSync=function(){sync()};function sync(){var s=document.getElementById("fts");if(!s)return;var k=["ft_key","ft_key_openai","ft_key_gemini","ft_key_deepseek"].some(function(x){return localStorage.getItem(x)});all().then(function(a){s.textContent=(k?"Anahtar kayıtlı ✓":"Anahtar yok ✗")+" · "+(a||[]).length+" kayıt bu telefonda"})}
 /* Sağ alttaki ⚙️ düğmesi ve ayar paneli */
 function build(){
   var b=document.createElement("button");b.id="ftgear";b.textContent="⚙️";b.setAttribute("style","position:fixed;right:12px;bottom:12px;z-index:99999;width:44px;height:44px;border-radius:22px;border:1px solid #555;background:#222;color:#fff;font-size:20px");
@@ -749,6 +773,7 @@ const KK_TR=[["🗓️ Takvim","Harcamalar ve tüm kayıtlar takvimde. Üstteki 
  ["🏠 Varlıklar","Araba, ev, altın gibi varlıkları alış tarihi ve fiyatıyla ekle; TÜFE'ye göre bugün olması gereken fiyatı gör. Piyasa değeri girersen reel kâr/zarar çıkar."],
  ["🔍 Arama ve geçmiş","Arama kutusu notlarda, toplantılarda ve harcamalarda arar. 📜 Geçmiş her türün tüm kayıtlarını ay ay sıralar."],
  ["📈 Enflasyon","Varlıklar ve Özgürlük sekmesinin üstündeki 🔄 Yenile, son açıklanan aylık TÜFE'yi TÜİK verisinden (Android'de TCMB tablosu) çeker. Çekemezse ✎ ile ayı ve oranı elle gir."],
+ ["🤖 Yapay zekâ","Android'de fiş okuma ve öneriler için Ayarlar'dan Claude, ChatGPT, Gemini ya da DeepSeek seç ve kendi API anahtarını gir. DeepSeek fotoğraf okuyamaz."],
  ["🔒 PIN kilidi","Buradan isteğe bağlı 4 haneli PIN açabilirsin. PIN'i unutursan Android'de uygulama verisini silmen gerekir; bu yüzden önce yedek al."]];
 function openSettings(){if(kilitli)return;document.querySelectorAll(".ov").forEach(x=>x.remove());const L2=window.LANG==="en",pin=!!(PN&&PN.h),and=typeof window.ftPanel==="function";
   const d=ov(`<div class="md ayr"><div class="row" style="align-items:center"><b style="font-size:18px">⚙️ Ayarlar</b><button class="g" id="sx" style="padding:4px 12px">×</button></div>
@@ -761,8 +786,9 @@ function openSettings(){if(kilitli)return;document.querySelectorAll(".ov").forEa
    ${and?`<div class="ays"><b>💾 Yedek</b><div class="mu" style="font-size:12.5px;margin:2px 0 6px" id="sdur"></div>
     <div class="sbt"><button class="g" id="syal">⬇️ Yedek al</button><button class="g" id="syyk">⬆️ Yedek yükle</button></div>
     <div class="mu" style="font-size:12px;margin-top:6px">Veriler bu telefonda durur. Telefon değiştirirken ya da claude.ai'ye taşırken yedek al / yükle kullan.</div></div>
-   <div class="ays"><b>🔑 Claude API anahtarı</b> <span class="mu">(fiş fotoğrafı okumak için)</span><div class="mu" style="font-size:12.5px;margin:2px 0 6px" id="skd"></div>
-    <div class="row" style="align-items:center"><input id="skey" type="password" placeholder="sk-ant-..." autocomplete="off" style="flex:1;margin:0"><button id="skeyk" style="flex:none">Kaydet</button></div></div>`:""}
+   <div class="ays"><b>🤖 Yapay zekâ</b> <span class="mu">(fiş okuma ve öneriler)</span><div class="mu" style="font-size:12.5px;margin:2px 0 6px">Kullanılacak: kendi API anahtarın, ücret kendi hesabından düşer.</div>
+    <div class="seg" style="grid-template-columns:repeat(4,1fr)" id="aiseg"></div><div id="ailist" style="margin-top:6px"></div>
+    <div class="mu" style="font-size:12px;margin-top:6px">Anahtar alınan yerler: Claude → console.anthropic.com · ChatGPT → platform.openai.com · Gemini → aistudio.google.com · DeepSeek → platform.deepseek.com. DeepSeek fotoğraf okuyamaz; fiş fotoğrafında anahtarı olan diğer sağlayıcı kullanılır.</div></div>`:""}
    <div class="ays"><b>📖 Kullanım kılavuzu</b>${KK_TR.map(([t,x])=>`<details class="kk"><summary>${t}</summary><div>${x}</div></details>`).join("")}</div>
    <div class="mu" style="text-align:center;font-size:12px;margin-top:8px">TrackNote · sürüm 5</div></div>`);
   const q=i=>d.querySelector("#"+i);q("sx").onclick=()=>d.remove();
@@ -771,9 +797,18 @@ function openSettings(){if(kilitli)return;document.querySelectorAll(".ov").forEa
   if(pin){q("soto").onchange=async e=>{await pinSave({...PN,oto:+e.target.value});tost("Kaydedildi")};
     q("sdeg").onclick=()=>{d.remove();pinDogrula("Değiştirmek için mevcut PIN'i gir",()=>pinKur(()=>openSettings()))};
     q("skil").onclick=()=>{d.remove();pinLock()}}
-  if(and){const E=i=>document.getElementById(i),dur=()=>{const t=(E("fts")||{}).textContent||"",k=t.split("·");q("sdur").textContent=(k[1]||t).trim();q("skd").textContent=/yok/i.test(k[0]||"")?"Anahtar girilmedi ✗":"Anahtar kayıtlı ✓"};dur();if(window.ftSync){window.ftSync();setTimeout(dur,300)}
+  if(and){const E=i=>document.getElementById(i),dur=()=>{const t=(E("fts")||{}).textContent||"",k=t.split("·");q("sdur").textContent=(k[1]||t).trim()};dur();if(window.ftSync){window.ftSync();setTimeout(dur,300)}
     q("syal").onclick=()=>E("ftex")&&E("ftex").click();q("syyk").onclick=()=>E("ftim")&&E("ftim").click();
-    q("skeyk").onclick=()=>{const v=q("skey").value.trim();if(!v){tost("Anahtarı yapıştır");return}if(E("ftk")&&E("ftsv")){E("ftk").value=v;E("ftsv").click();q("skey").value="";setTimeout(dur,400);tost("Anahtar kaydedildi ✓")}}}}
+    /* Yapay zekâ sağlayıcıları: seçim + her biri için anahtar ve model */
+    const AI=window.ftAI;if(AI){const ciz=()=>{const L=AI.list(),pr=AI.prov();
+      q("aiseg").innerHTML=L.map(x=>`<button data-pv="${x.id}" class="${x.id===pr?"":"g"}" style="font-size:12.5px!important;padding:7px 2px!important">${x.ad}</button>`).join("");
+      q("ailist").innerHTML=L.map(x=>`<details class="kk"${x.id===pr&&!x.var?" open":""}><summary>${x.ad} <span class="mu" style="font-weight:400">${x.var?"✓ anahtar kayıtlı":"✗ anahtar yok"}${x.img?"":" · yalnız metin"}</span></summary>
+        <div class="row" style="align-items:center;margin-top:6px"><input data-ak="${x.id}" type="password" placeholder="${x.var?"Yeni anahtar (değiştirmek için)":"API anahtarını yapıştır"}" autocomplete="off" style="flex:1;margin:0"><button data-aks="${x.id}" style="flex:none">Kaydet</button></div>
+        <div class="row" style="align-items:center;margin-top:6px"><span class="mu" style="font-size:12px;flex:none">Model</span><input data-am="${x.id}" value="${esc(x.model)}" placeholder="${esc(x.vmodel)}" style="flex:1;margin:0;font-size:13px;padding:5px 8px">${x.var?`<button class="g" data-akd="${x.id}" style="flex:none;color:#c8504a">Sil</button>`:""}</div></details>`).join("");
+      q("aiseg").querySelectorAll("[data-pv]").forEach(b=>b.onclick=()=>{AI.setProv(b.dataset.pv);tost(b.textContent+" seçildi");ciz()});
+      q("ailist").querySelectorAll("[data-aks]").forEach(b=>b.onclick=()=>{const id=b.dataset.aks,v=q("ailist").querySelector(`[data-ak="${id}"]`).value.trim();if(!v){tost("Anahtarı yapıştır");return}AI.setKey(id,v);tost("Anahtar kaydedildi ✓");ciz()});
+      q("ailist").querySelectorAll("[data-am]").forEach(e=>e.onchange=()=>{AI.setModel(e.dataset.am,e.value.trim());tost("Model kaydedildi")});
+      q("ailist").querySelectorAll("[data-akd]").forEach(b=>b.onclick=()=>{AI.setKey(b.dataset.akd,"");tost("Anahtar silindi");ciz()})};ciz()}}}
 window.openSettings=openSettings;
 /* ================= GÖREV: alışkanlık takibi (haftalık ızgara, liste, istatistik) + su takipçisi ================= */
 /* Bir görev kaydı: {id, gor:true, ad, acik, renk, tur:"b"(yaptım/yapmadım)|"n"(sayısal), hedef, birim, kotu (hedef üst sınır),
