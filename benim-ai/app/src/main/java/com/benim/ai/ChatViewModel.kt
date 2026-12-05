@@ -29,6 +29,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         prefs.getString("persona", "Sen yardımsever, kısa ve net cevaplar veren Türkçe konuşan bir asistansın.")!!
     )
     var temperature by mutableStateOf(prefs.getFloat("temp", 0.8f))
+    var modelName by mutableStateOf(prefs.getString("modelName", "")!!)
+    private val isQwen get() = modelName.contains("qwen", ignoreCase = true)
 
     private var firstTurn = true
 
@@ -40,8 +42,19 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         if (engine.isLoaded) resetChat()
     }
 
+    private fun fileName(uri: Uri): String =
+        getApplication<Application>().contentResolver.query(uri, null, null, null, null)?.use { c ->
+            val i = c.getColumnIndex(android.provider.OpenableColumns.DISPLAY_NAME)
+            if (c.moveToFirst() && i >= 0) c.getString(i) else null
+        } ?: uri.lastPathSegment ?: "model"
+
     fun importModel(uri: Uri) = viewModelScope.launch {
-        busy = true; status = "Model kopyalanıyor…"
+        val name = fileName(uri)
+        if (!name.endsWith(".task") || name.contains("-web")) {
+            status = "Bu dosya uygun değil: $name. Adında -web geçmeyen bir .task dosyası seç (Ayarlar > Model indirme rehberi)."
+            return@launch
+        }
+        busy = true; status = "Model kopyalanıyor… (birkaç dakika sürebilir)"
         try {
             withContext(Dispatchers.IO) {
                 val cr = getApplication<Application>().contentResolver
@@ -50,6 +63,8 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
                 engine.close()
                 tmp.renameTo(engine.modelFile)
             }
+            modelName = name
+            prefs.edit().putString("modelName", name).apply()
             loadModel()
         } catch (e: Exception) {
             status = "Hata: ${e.message}"; busy = false
@@ -78,10 +93,17 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         messages.add(Msg(true, text))
         messages.add(Msg(false, ""))
         busy = true
-        // Gemma sohbet şablonu; kişilik ilk mesajla birlikte verilir.
-        val user = if (firstTurn) "$persona\nAdın: $aiName.\n\n$text" else text
-        val prompt = (if (firstTurn) "" else "<end_of_turn>\n") +
-            "<start_of_turn>user\n$user<end_of_turn>\n<start_of_turn>model\n"
+        val sys = "$persona\nAdın: $aiName."
+        val prompt = if (isQwen) {
+            // Qwen (ChatML) sohbet şablonu
+            (if (firstTurn) "<|im_start|>system\n$sys<|im_end|>\n" else "<|im_end|>\n") +
+                "<|im_start|>user\n$text<|im_end|>\n<|im_start|>assistant\n"
+        } else {
+            // Gemma sohbet şablonu; kişilik ilk mesajla birlikte verilir.
+            val user = if (firstTurn) "$sys\n\n$text" else text
+            (if (firstTurn) "" else "<end_of_turn>\n") +
+                "<start_of_turn>user\n$user<end_of_turn>\n<start_of_turn>model\n"
+        }
         firstTurn = false
         val sb = StringBuilder()
         try {

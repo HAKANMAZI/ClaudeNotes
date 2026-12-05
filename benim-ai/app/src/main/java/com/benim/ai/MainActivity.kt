@@ -7,6 +7,8 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
@@ -35,6 +37,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun App(vm: ChatViewModel = viewModel()) {
     var showSettings by remember { mutableStateOf(false) }
+    var showGuide by remember { mutableStateOf(false) }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) vm.importModel(uri)
     }
@@ -65,6 +68,7 @@ fun App(vm: ChatViewModel = viewModel()) {
                         "Model tamamen telefonunda, internetsiz çalışır.")
                     Spacer(Modifier.height(16.dp))
                     Button(onClick = { picker.launch(arrayOf("*/*")) }) { Text("Model dosyası seç") }
+                    OutlinedButton(onClick = { showGuide = true }) { Text("Model nasıl indirilir?") }
                 }
             } else {
                 Chat(vm, Modifier.weight(1f))
@@ -72,7 +76,9 @@ fun App(vm: ChatViewModel = viewModel()) {
             }
         }
     }
-    if (showSettings) SettingsDialog(vm, onPickModel = { picker.launch(arrayOf("*/*")) }) { showSettings = false }
+    if (showSettings) SettingsDialog(vm, onPickModel = { picker.launch(arrayOf("*/*")) },
+        onGuide = { showSettings = false; showGuide = true }) { showSettings = false }
+    if (showGuide) ModelGuideDialog(onPickModel = { picker.launch(arrayOf("*/*")) }) { showGuide = false }
 }
 
 @Composable
@@ -111,7 +117,7 @@ fun Input(vm: ChatViewModel) {
 }
 
 @Composable
-fun SettingsDialog(vm: ChatViewModel, onPickModel: () -> Unit, onDismiss: () -> Unit) {
+fun SettingsDialog(vm: ChatViewModel, onPickModel: () -> Unit, onGuide: () -> Unit, onDismiss: () -> Unit) {
     var name by remember { mutableStateOf(vm.aiName) }
     var persona by remember { mutableStateOf(vm.persona) }
     var temp by remember { mutableFloatStateOf(vm.temperature) }
@@ -119,14 +125,16 @@ fun SettingsDialog(vm: ChatViewModel, onPickModel: () -> Unit, onDismiss: () -> 
         onDismissRequest = onDismiss,
         title = { Text("Modelini kişiselleştir") },
         text = {
-            Column {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
                 OutlinedTextField(name, { name = it }, label = { Text("Asistan adı") })
                 Spacer(Modifier.height(8.dp))
                 OutlinedTextField(persona, { persona = it }, label = { Text("Kişilik / talimat") }, minLines = 3)
                 Spacer(Modifier.height(8.dp))
                 Text("Yaratıcılık: ${"%.1f".format(temp)}")
                 Slider(temp, { temp = it }, valueRange = 0f..1.5f)
+                Text("Yüklü model: ${vm.modelName.ifEmpty { "yok" }}", style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { onDismiss(); onPickModel() }) { Text("Modeli değiştir") }
+                TextButton(onClick = onGuide) { Text("Model indirme rehberi (örnekler)") }
             }
         },
         confirmButton = { TextButton(onClick = { vm.saveSettings(name, persona, temp); onDismiss() }) { Text("Kaydet") } },
