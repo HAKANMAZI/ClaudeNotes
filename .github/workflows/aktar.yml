@@ -1,0 +1,35 @@
+name: Aktar APK
+on:
+  workflow_dispatch:
+  push:
+    paths: ['aktar/**', '.github/workflows/aktar.yml']
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: aktar
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+      - run: gradle assembleDebug
+      - run: cp app/build/outputs/apk/debug/app-debug.apk Aktar.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aktar-apk
+          path: aktar/Aktar.apk
+      # Sabit indirme linki: .../releases/download/aktar/Aktar.apk
+      - name: Sabit linke koy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete aktar --yes --cleanup-tag || true
+          gh release create aktar Aktar.apk --title "Aktar (son sürüm)" --notes "Telefondan indirip kurun."
