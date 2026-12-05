@@ -18,6 +18,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -110,8 +111,12 @@ fun Input(vm: ChatViewModel) {
     var text by remember { mutableStateOf("") }
     Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
         OutlinedTextField(text, { text = it }, Modifier.weight(1f), placeholder = { Text("Mesaj yaz…") }, maxLines = 5)
-        IconButton(enabled = !vm.busy && text.isNotBlank(), onClick = { vm.send(text.trim()); text = "" }) {
-            Icon(Icons.AutoMirrored.Filled.Send, "Gönder")
+        if (vm.busy && vm.modelReady && vm.messages.isNotEmpty()) {
+            IconButton(onClick = { vm.stop() }) { Icon(Icons.Default.Stop, "Durdur") }
+        } else {
+            IconButton(enabled = !vm.busy && text.isNotBlank(), onClick = { vm.send(text.trim()); text = "" }) {
+                Icon(Icons.AutoMirrored.Filled.Send, "Gönder")
+            }
         }
     }
 }
@@ -121,6 +126,7 @@ fun SettingsDialog(vm: ChatViewModel, onPickModel: () -> Unit, onGuide: () -> Un
     var name by remember { mutableStateOf(vm.aiName) }
     var persona by remember { mutableStateOf(vm.persona) }
     var temp by remember { mutableFloatStateOf(vm.temperature) }
+    var gpu by remember { mutableStateOf(vm.useGpu) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Modelini kişiselleştir") },
@@ -132,12 +138,20 @@ fun SettingsDialog(vm: ChatViewModel, onPickModel: () -> Unit, onGuide: () -> Un
                 Spacer(Modifier.height(8.dp))
                 Text("Yaratıcılık: ${"%.1f".format(temp)}")
                 Slider(temp, { temp = it }, valueRange = 0f..1.5f)
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("GPU hızlandırma")
+                        Text("Bazı telefonlarda takılabilir. Cevap gelmezse kapalı tut.",
+                            style = MaterialTheme.typography.bodySmall)
+                    }
+                    Switch(gpu, { gpu = it })
+                }
                 Text("Yüklü model: ${vm.modelName.ifEmpty { "yok" }}", style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = { onDismiss(); onPickModel() }) { Text("Modeli değiştir") }
                 TextButton(onClick = onGuide) { Text("Model indirme rehberi (örnekler)") }
             }
         },
-        confirmButton = { TextButton(onClick = { vm.saveSettings(name, persona, temp); onDismiss() }) { Text("Kaydet") } },
+        confirmButton = { TextButton(onClick = { vm.saveSettings(name, persona, temp, gpu); onDismiss() }) { Text("Kaydet") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("İptal") } }
     )
 }

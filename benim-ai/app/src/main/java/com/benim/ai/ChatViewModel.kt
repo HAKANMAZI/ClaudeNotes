@@ -30,16 +30,37 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     )
     var temperature by mutableStateOf(prefs.getFloat("temp", 0.8f))
     var modelName by mutableStateOf(prefs.getString("modelName", "")!!)
+    var useGpu by mutableStateOf(prefs.getBoolean("gpu", false))
+    private var watchdog: kotlinx.coroutines.Job? = null
+    private var gotToken = false
     private val isQwen get() = modelName.contains("qwen", ignoreCase = true)
 
     private var firstTurn = true
 
     init { if (engine.modelFile.exists()) loadModel() }
 
-    fun saveSettings(name: String, p: String, t: Float) {
-        aiName = name; persona = p; temperature = t
-        prefs.edit().putString("name", name).putString("persona", p).putFloat("temp", t).apply()
-        if (engine.isLoaded) resetChat()
+    fun saveSettings(name: String, p: String, t: Float, gpu: Boolean) {
+        val backendChanged = gpu != useGpu
+        aiName = name; persona = p; temperature = t; useGpu = gpu
+        prefs.edit().putString("name", name).putString("persona", p).putFloat("temp", t)
+            .putBoolean("gpu", gpu).apply()
+        if (busy) return
+        messages.clear()
+        if (backendChanged && engine.modelFile.exists()) loadModel() else if (engine.isLoaded) resetChat()
+    }
+
+    fun stop() {
+        engine.cancel()
+        watchdog?.cancel()
+        if (messages.isNotEmpty() && !messages.last().fromUser && messages.last().text.isEmpty())
+            messages[messages.lastIndex] = Msg(false, "(durduruldu)")
+        busy = false; status = ""
+        resetSessionAfterError()
+    }
+
+    private fun resetSessionAfterError() {
+        firstTurn = true
+        viewModelScope.launch(Dispatchers.Default) { runCatching { engine.newSession(temperature) } }
     }
 
     private fun fileName(uri: Uri): String =
@@ -74,7 +95,7 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
     private fun loadModel() = viewModelScope.launch {
         busy = true; status = "Model yükleniyor…"
         try {
-            withContext(Dispatchers.Default) { engine.load(temperature) }
+            withContext(Dispatchers.Default) { engine.load(temperature, useGpu) }
             modelReady = true; status = ""; firstTurn = true
         } catch (e: Exception) {
             modelReady = false; status = "Model yüklenemedi: ${e.message}"
@@ -106,17 +127,47 @@ class ChatViewModel(app: Application) : AndroidViewModel(app) {
         }
         firstTurn = false
         val sb = StringBuilder()
+        gotToken = false
+        val t0 = System.currentTimeMillis()
+        status = "Düşünüyor…"
+        watchdog?.cancel()
+        watchdog = viewModelScope.launch {
+            while (busy) {
+                val sec = (System.currentTimeMillis() - t0) / 1000
+                if (!gotToken) status = "Düşünüyor… ${sec} sn"
+                if (!gotToken && sec >= 120) {
+                    engine.cancel()
+                    messages[messages.lastIndex] = Msg(false,
+                        "Model 2 dakikada cevap vermedi. Ayarlar'dan daha küçük bir model " +
+                        "(Gemma 3 270M) dene veya GPU seçeneğini değiştir.")
+                    busy = false; status = ""
+                    resetSessionAfterError()
+                    break
+                }
+                kotlinx.coroutines.delay(1000)
+            }
+        }
         try {
-            engine.generate(prompt) { part, done ->
+            engine.generate(prompt, { part, done ->
                 sb.append(part)
                 viewModelScope.launch(Dispatchers.Main) {
+                    if (!busy) return@launch
+                    gotToken = true; status = ""
                     messages[messages.lastIndex] = Msg(false, sb.toString().trim())
-                    if (done) busy = false
+                    if (done) { busy = false; watchdog?.cancel() }
                 }
-            }
+            }, { err ->
+                viewModelScope.launch(Dispatchers.Main) {
+                    if (!busy) return@launch
+                    messages[messages.lastIndex] = Msg(false, "Hata: ${err.message ?: err.javaClass.simpleName}")
+                    busy = false; status = ""; watchdog?.cancel()
+                    resetSessionAfterError()
+                }
+            })
         } catch (e: Exception) {
             messages[messages.lastIndex] = Msg(false, "Hata: ${e.message}")
-            busy = false
+            busy = false; status = ""; watchdog?.cancel()
+            resetSessionAfterError()
         }
     }
 
