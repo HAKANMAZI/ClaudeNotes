@@ -1,16 +1,16 @@
 {
-  "name": "fis-takip-android",
-  "version": "1.0.0",
+  "name": "tracknote-android",
+  "version": "5.0.0",
   "private": true,
-  "description": "Fiş Takip Android uygulaması (Capacitor ile web arayüzünü sarar)",
+  "description": "TrackNote Android uygulaması (Capacitor 8 ile web arayüzünü yerel Android kabuğunda çalıştırır)",
   "devDependencies": {
-    "@capacitor/cli": "6.2.0"
+    "@capacitor/cli": "8.3.8"
   },
   "dependencies": {
-    "@capacitor/android": "6.2.0",
-    "@capacitor/core": "6.2.0",
-    "@capacitor/filesystem": "^6.0.4",
-    "@capacitor/local-notifications": "^6.1.3",
-    "@capacitor/share": "^6.0.4"
+    "@capacitor/android": "8.3.8",
+    "@capacitor/core": "8.3.8",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/local-notifications": "8.3.1",
+    "@capacitor/share": "8.0.3"
   }
 }

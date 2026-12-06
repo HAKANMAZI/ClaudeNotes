@@ -13,3 +13,9 @@
   - Hatırlatma saati: Android'de bildirim (bugün yapıldıysa çalmaz).
   - 💧 Su takipçisi: bardaklara dokunarak su ekle, günlük hedef.
 - v4'teki her şey: Takvim, Finans, Günlük (ruh hali), Notlar, Hatırlatma, Özgürlük, Varlıklar, Ayarlar (PIN, dil, kılavuz).
+
+## Pro ve Google Play (6 Aralık 2026)
+- Android projesi Capacitor 8'e yükseltildi (hedef SDK 36, Google Play şartı).
+- ⭐ TrackNote Pro (tek seferlik, `tracknote_pro`): Özgürlük, Varlıklar, sınırsız görev (ücretsizde 3), fotoğraf/video ekleri. Yalnızca Google Play sürümünde; GitHub APK ve claude.ai'de hep açık.
+- 📔 Günlükte arama.
+- Google Play rehberi: [PLAY.md](PLAY.md) · Gizlilik politikası: [GIZLILIK.md](GIZLILIK.md)

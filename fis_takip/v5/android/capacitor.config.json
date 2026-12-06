@@ -1,5 +1,14 @@
 {
   "appId": "com.hakanmazi.fistakip",
   "appName": "TrackNote",
-  "webDir": "www"
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "SystemBars": {
+      "insetsHandling": "css",
+      "style": "DEFAULT"
+    }
+  }
 }
