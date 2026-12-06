@@ -37,6 +37,12 @@ jobs:
         run: |
           cd android && chmod +x gradlew && ./gradlew assembleDebug --no-daemon
           cp app/build/outputs/apk/debug/app-debug.apk ../fis-takip-tr.apk
+      - name: APK doğrula (imza + hizalama)
+        run: |
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/zipalign -c -P 16 -v 4 fis-takip-tr.apk | tail -3
+          $BT/apksigner verify -v --print-certs fis-takip-tr.apk
+          $BT/aapt2 dump badging fis-takip-tr.apk | head -5
       - name: AAB derle (Google Play için, anahtar varsa)
         if: ${{ env.UPLOAD_KEYSTORE_BASE64 != '' }}
         env:
