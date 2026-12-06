@@ -4,7 +4,7 @@
 - GitHub > Settings > Secrets and variables > Actions'ta şu dört gizli değer olmalı (Kızılelma Radyo için eklediklerinin aynısı kullanılabilir):
   `UPLOAD_KEYSTORE_BASE64`, `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_ALIAS`, `UPLOAD_KEY_PASSWORD`
 - Varsa her derlemede Releases > `fis-takip-v5` altında **TrackNote-Play.aab** çıkar. Play Console'a bu dosya yüklenir.
-- Her yeni yüklemede `android/app/build.gradle` içindeki `versionCode` bir artırılmalı (şu an 50, sürüm 5.0).
+- Her yeni yüklemede `android/app/build.gradle` içindeki `versionCode` bir artırılmalı (şu an 51, sürüm 5.0.1).
 - Uygulama kimliği: `com.hakanmazi.fistakip` · Hedef SDK 36 (Android 16) · En düşük SDK 24 (Android 7)
 
 ## 2) Mağaza bilgileri (hazır metin)
