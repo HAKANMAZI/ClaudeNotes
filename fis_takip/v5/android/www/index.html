@@ -118,7 +118,7 @@ details summary{cursor:pointer;list-style:none}.it{display:flex;justify-content:
 .up{color:var(--wa)}.dw{color:var(--ac)}
 .cc{background:#c8504a}.cc.fy{background:#a8382e}.cc.fm{background:#a8455e}.cc.gl{background:#2f9e6e}.tabs button{font-size:13px}
 .gd{color:#c93b3b}@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) .gd{color:#ff8a80}}:root[data-theme="dark"] .gd{color:#ff8a80}
-.ov{position:fixed;inset:0;background:rgba(6,8,12,.94);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);z-index:50;display:flex;align-items:center;justify-content:center;padding:14px;padding-top:calc(14px + env(safe-area-inset-top,0px))}
+.ov{position:fixed;inset:0;bottom:var(--kb,0px);background:rgba(6,8,12,.94);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);z-index:50;display:flex;align-items:center;justify-content:center;padding:14px;padding-top:calc(14px + env(safe-area-inset-top,0px))}
 .md{background:var(--card);border-radius:14px;padding:14px;width:100%;max-width:420px;max-height:90%;overflow:auto}
 .md input,.md select{width:100%;box-sizing:border-box;padding:10px;margin:4px 0 10px;border:1px solid var(--bd);border-radius:8px;background:var(--bg);color:var(--tx);font-size:16px}
 .ov.sheet{background:var(--bg);align-items:stretch;padding:calc(6px + env(safe-area-inset-top,0px)) 0 calc(6px + env(safe-area-inset-bottom,0px))}.ov.sheet .md{max-width:560px;max-height:none;height:100%;border-radius:0;padding:12px 14px;box-shadow:none;background:var(--bg)}.ov.sheet .md input,.ov.sheet .md select{padding:7px 8px;margin:2px 0 6px}.ov.sheet label.mu{font-size:12px}.ov.sheet .md .row{gap:6px}
@@ -1138,7 +1138,20 @@ const fotoBtn=r=>r.foto?` <button class="g" onclick="showImg('${esc(r.id)}')">�
 function ov(h,c){const d=document.createElement("div");d.className="ov "+(c||"");d.innerHTML=h;d.onclick=e=>{if(e.target===d&&!d.classList.contains("sheet"))d.remove()};document.body.appendChild(d);requestAnimationFrame(()=>d.querySelectorAll("textarea").forEach(taBuyut));return d}
 /* Açıklama alanı yazdıkça büyür */
 function taBuyut(t){t.style.height="auto";t.style.height=Math.max(t.classList.contains("gn")?200:120,t.scrollHeight+4)+"px"}
-document.addEventListener("input",e=>{if(e.target.tagName==="TEXTAREA")taBuyut(e.target)});
+document.addEventListener("input",e=>{if(e.target.tagName==="TEXTAREA"){taBuyut(e.target);imlec()}});
+/* Klavye açıkken imleç hep görünsün: klavye kadar formu kısalt, yazılan satırı görünür alana kaydır */
+function imlecY(t){const c=getComputedStyle(t),m=document.createElement("div");
+  ["boxSizing","width","paddingTop","paddingRight","paddingBottom","paddingLeft","borderTopWidth","borderRightWidth","borderBottomWidth","borderLeftWidth","fontFamily","fontSize","fontWeight","lineHeight","letterSpacing","wordSpacing","tabSize"].forEach(k=>m.style[k]=c[k]);
+  m.style.cssText+=";position:absolute;visibility:hidden;top:0;left:-9999px;white-space:pre-wrap;word-wrap:break-word;overflow-wrap:break-word;height:auto";
+  m.textContent=t.value.slice(0,t.selectionEnd);const sp=document.createElement("span");sp.textContent="\u200b";m.appendChild(sp);document.body.appendChild(m);
+  const y=sp.offsetTop,h=sp.offsetHeight||parseFloat(c.lineHeight)||22;m.remove();return[y,h]}
+function imlec(){const t=document.activeElement;if(!t||!/^(TEXTAREA|INPUT)$/.test(t.tagName))return;const sc=t.closest(".md,.ov");if(!sc)return;
+  const vv=window.visualViewport,alt=Math.min(sc.getBoundingClientRect().bottom,vv?vv.height+vv.offsetTop:innerHeight)-14,ust=Math.max(sc.getBoundingClientRect().top,vv?vv.offsetTop:0)+8;
+  const r=t.getBoundingClientRect();let y0=r.top,y1=r.bottom;if(t.tagName==="TEXTAREA"){const [y,h]=imlecY(t);y0=r.top+y-t.scrollTop;y1=y0+h}
+  if(y1>alt)sc.scrollTop+=y1-alt+4;else if(y0<ust)sc.scrollTop-=ust-y0+4}
+(()=>{const vv=window.visualViewport;const kb=()=>{const h=vv?Math.max(0,Math.round(innerHeight-vv.height-vv.offsetTop)):0;document.documentElement.style.setProperty("--kb",(h>60?h:0)+"px");setTimeout(imlec,60)};
+  if(vv){vv.addEventListener("resize",kb);vv.addEventListener("scroll",kb)}addEventListener("resize",()=>setTimeout(imlec,80));
+  document.addEventListener("focusin",()=>{setTimeout(imlec,350);setTimeout(imlec,700)});document.addEventListener("selectionchange",()=>{const t=document.activeElement;if(t&&t.tagName==="TEXTAREA")imlec()})})();
 /* Metin biçimi: **kalın** ve ☐/☑ satırları */
 const fmt=s=>esc(s).replace(/\*\*([^*\n]+?)\*\*/g,"<b>$1</b>");
 /* Yazı araç çubuğu: çizim, işaret kutusu, kalın, yazı boyutu, geri al, yinele */

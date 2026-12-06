@@ -1,6 +1,9 @@
 package com.hakanmazi.fistakip;
 
 import android.os.Bundle;
+import android.view.View;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 
 /**
@@ -20,5 +23,16 @@ public class MainActivity extends BridgeActivity {
         // Uygulamaya özel eklenti: TrackNote Pro satın alma (Google Play ödeme sistemi)
         registerPlugin(ProPlugin.class);
         super.onCreate(savedInstanceState);
+        // Klavye açılınca sayfayı klavyenin üstüne kadar küçült: yazılan satır klavyenin altında kalmasın.
+        // (Android 15+ kenardan kenara çizimde adjustResize kendiliğinden çalışmaz; klavye boşluğunu biz bırakırız.)
+        View wv = getBridge().getWebView();
+        if (wv != null && wv.getParent() instanceof View) {
+            View kap = (View) wv.getParent();
+            ViewCompat.setOnApplyWindowInsetsListener(kap, (v, ins) -> {
+                int ime = ins.isVisible(WindowInsetsCompat.Type.ime()) ? ins.getInsets(WindowInsetsCompat.Type.ime()).bottom : 0;
+                if (v.getPaddingBottom() != ime) v.setPadding(v.getPaddingLeft(), v.getPaddingTop(), v.getPaddingRight(), ime);
+                return ins;
+            });
+        }
     }
 }
