@@ -4,7 +4,7 @@
 - GitHub > Settings > Secrets and variables > Actions'ta şu dört gizli değer olmalı (Kızılelma Radyo için eklediklerinin aynısı kullanılabilir):
   `UPLOAD_KEYSTORE_BASE64`, `UPLOAD_STORE_PASSWORD`, `UPLOAD_KEY_ALIAS`, `UPLOAD_KEY_PASSWORD`
 - Varsa her derlemede Releases > `fis-takip-v5` altında **TrackNote-Play.aab** çıkar. Play Console'a bu dosya yüklenir.
-- Her yeni yüklemede `android/app/build.gradle` içindeki `versionCode` bir artırılmalı (şu an 51, sürüm 5.0.1).
+- Her yeni yüklemede `android/app/build.gradle` içindeki `versionCode` bir artırılmalı (şu an 57, sürüm 5.0.7).
 - Uygulama kimliği: `com.hakanmazi.fistakip` · Hedef SDK 36 (Android 16) · En düşük SDK 24 (Android 7)
 
 ## 2) Mağaza bilgileri (hazır metin)
@@ -22,12 +22,12 @@
   🔒 İsteğe bağlı PIN kilidi · Reklam yok · Veriler yalnızca telefonunda
 - **Kategori:** Finans (alternatif: Verimlilik) · **İletişim e-postası:** Play hesabındaki e-posta
 - **Gizlilik politikası adresi:** https://github.com/HAKANMAZI/ClaudeNotes/blob/main/fis_takip/v5/GIZLILIK.md
-- **Görseller:** simge 512×512 → `fis_takip/v5/tracknote-icon.png` (Play için 512'ye küçült); en az 2 telefon ekran görüntüsü; öne çıkan görsel 1024×500.
+- **Görseller (hazır):** `fis_takip/v5/play-gorseller/` → `simge-512.png`, `one-cikan-1024x500.png`, `ekran-1..6.png` (1080×1920, örnek verilerle)
 
 ## 3) Uygulama içi ürün (Pro)
 - Play Console > Para kazanma > Ürünler > **Uygulama içi ürünler** > Ürün oluştur
   - Ürün kimliği: **`tracknote_pro`** (birebir aynı yaz)
-  - Ad: TrackNote Pro · Açıklama: Özgürlük planı, Varlıklar, sınırsız görev, fotoğraf/video ekleri. Tek seferlik.
+  - Ad: TrackNote Pro · Açıklama: Özgürlük planı, Varlıklar, sınırsız görev, tüm formlarda fotoğraf/video/çizim ekleri. Tek seferlik.
   - Fiyat: **149,99 TL** (diğer ülkeler için Play'in otomatik çevirisi)
   - Etkinleştir.
 - Ödeme alabilmek için Play Console'da **ödeme profili** gerekir.
