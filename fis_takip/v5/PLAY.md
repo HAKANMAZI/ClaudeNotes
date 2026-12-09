@@ -34,6 +34,7 @@
 - Kendi denemen için: Play Console > Ayarlar > **Lisans testi**'ne kendi Gmail'ini ekle; satın alma ücretsiz test olur.
 
 ## 4) Formlar
+- **Uygulama erişimi:** Evet (kısıtlı bölüm var: Pro tek seferlik satın alma). Talimat: "Hesap/oturum yok. Pro özellikleri (Özgürlük, Varlıklar, 3'ten fazla görev, ekler) satın almayla açılır. İnceleme için: sağ üst ⚙️ Ayarlar → TrackNote Pro → 🔑 İnceleme kodu → TN-INCELEME-2026 → Uygula (Pro 30 gün açılır)."
 - **Reklam içeriyor mu?** Hayır
 - **Veri güvenliği:** Veri toplanmaz / paylaşılmaz (her şey cihazda). Not: Kullanıcı isterse fiş fotoğrafı kendi API anahtarıyla seçtiği yapay zekâ sağlayıcısına gönderilir; bu, kullanıcının başlattığı ve geliştiricinin erişmediği bir aktarımdır.
 - **İçerik derecelendirmesi:** Herkes / 3+ (anket: şiddet, kumar vb. yok)

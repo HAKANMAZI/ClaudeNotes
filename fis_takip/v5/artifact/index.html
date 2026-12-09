@@ -702,11 +702,15 @@ let PRO={play:false,pro:true,fiyat:"",hazir:false};
 const proP=()=>window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.TNPro;
 const proVar=()=>!!PRO.pro;
 const PRO_OZ=["🕊️ Finansal özgürlük planı (%4 kuralı, projeksiyon)","🏠 Varlıklarım (enflasyona göre bugünkü değer)","✅ Sınırsız görev (ücretsizde 3)","📷 Tüm kayıtlara fotoğraf, video ve elle çizim","❤️ Uygulamanın gelişimine destek"];
-async function proYukle(){const P=proP();if(!P)return;try{const d=await P.durum();PRO={play:!!d.play,pro:!d.play||!!d.pro,fiyat:d.fiyat||"",hazir:!!d.hazir};render()}catch(e){}}
+/* Google Play inceleme ekibi için: kodla Pro 30 gün açılır (Play Console > Uygulama erişimi'nde verilen kod) */
+const RV_KOD="TN-INCELEME-2026",rvAcik=()=>{try{return +(localStorage.getItem("tn_rv")||0)>Date.now()}catch(e){return false}};
+function rvUygula(){const v=(document.getElementById("rvk")||{}).value||"";if(v.trim().toUpperCase()!==RV_KOD){bilgi("Kod geçersiz.");return}
+  try{localStorage.setItem("tn_rv",String(Date.now()+30*864e5))}catch(e){}PRO.pro=true;document.querySelectorAll(".ov").forEach(x=>x.remove());tost("⭐ Pro 30 gün açıldı");render()}
+async function proYukle(){const P=proP();if(!P)return;try{const d=await P.durum();PRO={play:!!d.play,pro:!d.play||!!d.pro||rvAcik(),fiyat:d.fiyat||"",hazir:!!d.hazir};render()}catch(e){}}
 async function proAl(){const P=proP();if(!P){bilgi("Satın alma yalnızca Google Play'den kurulan uygulamada çalışır.");return}
   try{const r=await P.satinAl();if(r&&r.pro){PRO.pro=true;document.querySelectorAll(".ov").forEach(x=>x.remove());tost("⭐ TrackNote Pro açıldı, teşekkürler!");render()}else if(r&&r.bekliyor)bilgi("Ödeme onay bekliyor. Onaylanınca Pro kendiliğinden açılır.")}
   catch(e){const m=String((e&&e.message)||e);if(!/iptal|cancel/i.test(m))bilgi("Satın alma tamamlanamadı: "+m)}}
-async function proGeri(){const P=proP();if(!P)return;try{const r=await P.geriYukle();PRO.pro=!!r.pro||!PRO.play;tost(r.pro?"⭐ Pro geri yüklendi":"Bu hesapta Pro satın alımı bulunamadı");render()}catch(e){bilgi("Geri yüklenemedi: "+((e&&e.message)||e))}}
+async function proGeri(){const P=proP();if(!P)return;try{const r=await P.geriYukle();PRO.pro=!!r.pro||!PRO.play||rvAcik();tost(r.pro?"⭐ Pro geri yüklendi":"Bu hesapta Pro satın alımı bulunamadı");render()}catch(e){bilgi("Geri yüklenemedi: "+((e&&e.message)||e))}}
 /* Pro tanıtım kartı (kilitli sekmede ve teklif penceresinde) */
 const proKart=ne=>`<div class="prk"><div style="font-size:30px">⭐</div><b style="font-size:20px">TrackNote Pro</b>${ne?`<div class="mu" style="margin:4px 0">${esc(ne)} Pro özelliğidir.</div>`:""}
   <ul>${PRO_OZ.map(x=>`<li>${x}</li>`).join("")}</ul><div class="mu" style="font-size:12.5px;margin-bottom:10px">Tek seferlik ödeme · abonelik yok · reklam yok</div>
@@ -769,7 +773,7 @@ function openSettings(){if(kilitli)return;document.querySelectorAll(".ov").forEa
    <div class="ays"><b>🤖 Yapay zekâ</b> <span class="mu">(fiş okuma ve öneriler)</span><div class="mu" style="font-size:12.5px;margin:2px 0 6px">Kullanılacak: kendi API anahtarın, ücret kendi hesabından düşer.</div>
     <div class="seg" style="grid-template-columns:repeat(4,1fr)" id="aiseg"></div><div id="ailist" style="margin-top:6px"></div>
     <div class="mu" style="font-size:12px;margin-top:6px">Anahtar alınan yerler: Claude → console.anthropic.com · ChatGPT → platform.openai.com · Gemini → aistudio.google.com · DeepSeek → platform.deepseek.com. DeepSeek fotoğraf okuyamaz; fiş fotoğrafında anahtarı olan diğer sağlayıcı kullanılır.</div></div>`:""}
-   ${PRO.play?`<div class="ays"><b>⭐ TrackNote Pro</b>${proVar()?`<div style="margin-top:4px">Açık ✓ <span class="mu">Desteğin için teşekkürler!</span></div>`:`<div class="mu" style="font-size:13px;margin:4px 0 8px">${PRO_OZ.slice(0,4).join(" · ")}</div><button class="prb" onclick="proAl()">Pro'ya geç${PRO.fiyat?" · "+esc(PRO.fiyat):""}</button>`}<button class="g" style="width:100%;margin-top:6px" onclick="proGeri()">Satın alımı geri yükle</button></div>`:""}
+   ${PRO.play?`<div class="ays"><b>⭐ TrackNote Pro</b>${proVar()?`<div style="margin-top:4px">Açık ✓ <span class="mu">Desteğin için teşekkürler!</span></div>`:`<div class="mu" style="font-size:13px;margin:4px 0 8px">${PRO_OZ.slice(0,4).join(" · ")}</div><button class="prb" onclick="proAl()">Pro'ya geç${PRO.fiyat?" · "+esc(PRO.fiyat):""}</button>`}<button class="g" style="width:100%;margin-top:6px" onclick="proGeri()">Satın alımı geri yükle</button>${proVar()?"":`<details class="kk" style="margin-top:6px"><summary>🔑 İnceleme kodu</summary><div class="row" style="gap:6px;margin-top:6px"><input id="rvk" placeholder="Kod" autocomplete="off" style="flex:1"><button onclick="rvUygula()">Uygula</button></div></details>`}</div>`:""}
    <div class="ays"><b>📖 Kullanım kılavuzu</b>${KK_TR.map(([t,x])=>`<details class="kk"><summary>${t}</summary><div>${x}</div></details>`).join("")}</div>
    <div class="mu" style="text-align:center;font-size:12px;margin-top:8px">TrackNote · sürüm 5</div></div>`);
   const q=i=>d.querySelector("#"+i);q("sx").onclick=()=>d.remove();
