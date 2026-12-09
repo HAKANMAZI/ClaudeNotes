@@ -217,7 +217,7 @@ let R=[],F=[],AJ=[],VR=[],OZ={},MD={},PN=null,tab="c",col=null,sample=null,qs=""
 async function init(){
   try{const [db,u]=await Promise.race([Promise.all([claude.use("db"),claude.use("user")]),new Promise(r=>setTimeout(()=>r([null,null]),8000))]);
     if(db&&u){const id=await u.id();col=db.collection("data/users/"+id);
-      const s=await col.get();R=s.docs.map(d=>typeof d.data==="function"?d.data():d.data);F=R.filter(x=>x.fin);AJ=R.filter(x=>x.ajd);VR=R.filter(x=>x.vrl);OZ=R.find(x=>x.cfg==="ozg")||{};PN=R.find(x=>x.cfg==="pin")||null;tufeAl(R.find(x=>x.cfg==="tufe"));GR=R.filter(x=>x.gor);SU=R.find(x=>x.cfg==="su")||{};R.filter(x=>x.med).forEach(x=>MD[x.id]=x.data);R=R.filter(x=>!x.fin&&!x.ajd&&!x.vrl&&!x.cfg&&!x.med&&!x.gor);}}catch(e){col=null}
+      const s=await col.get();R=s.docs.map(d=>typeof d.data==="function"?d.data():d.data);F=R.filter(x=>x.fin);AJ=R.filter(x=>x.ajd);VR=R.filter(x=>x.vrl);OZ=R.find(x=>x.cfg==="ozg")||{};PN=R.find(x=>x.cfg==="pin")||null;tufeAl(R.find(x=>x.cfg==="tufe"));GR=R.filter(x=>x.gor);SU=R.find(x=>x.cfg==="su")||{};R.filter(x=>x.med===true).forEach(x=>MD[x.id]=x.data);R=R.filter(x=>!x.fin&&!x.ajd&&!x.vrl&&!x.cfg&&x.med!==true&&!x.gor);}}catch(e){col=null}
   if(!col){try{R=JSON.parse(localStorage.getItem("fis")||"[]")}catch(e){R=[]}try{F=JSON.parse(localStorage.getItem("fis_fin")||"[]")}catch(e){F=[]}try{AJ=JSON.parse(localStorage.getItem("fis_ajd")||"[]")}catch(e){AJ=[]}try{VR=JSON.parse(localStorage.getItem("fis_vrl")||"[]")}catch(e){VR=[]}try{GR=JSON.parse(localStorage.getItem("fis_gor")||"[]")}catch(e){GR=[]}try{SU=JSON.parse(localStorage.getItem("fis_su")||"{}")}catch(e){SU={}}try{OZ=JSON.parse(localStorage.getItem("fis_ozg")||"{}")}catch(e){OZ={}}}
   try{sample=await Promise.race([claude.use("sample"),new Promise(r=>setTimeout(()=>r(null),12000))])}catch(e){}
   let lim=null;if(sample){try{lim=await sample.limits()}catch(e){}}
@@ -428,7 +428,7 @@ const gunFark=(a,b)=>Math.round((new Date(a+"T00:00:00")-new Date(b+"T00:00:00")
 /* Bir tarih aralığındaki hatırlatma günleri: {gün: [kayıt]} */
 function hatAralik(a,b){const o={};hatG().forEach(r=>{let n=Math.max(1,hatN0(r.tarih,r.hat.p,a));for(let i=0;i<800;i++,n++){const k=hatAdd(r.tarih,r.hat.p,n);if(k>b)break;if(k>=a)(o[k]=o[k]||[]).push(r)}});return o}
 /* Yaklaşan ödemeler: her hatırlatmanın bugünden sonraki ilk günü. */
-function hatYakin(){const td=ymd(new Date());return hatG().map(r=>{const k=hatIlk(r.tarih,r.hat.p,td);return{r,k,kal:gunFark(k,td)}}).sort((a,b)=>a.k.localeCompare(b.k))}
+function hatYakin(){const td=ymd(new Date());return hatG().map(r=>{/* ileri tarihli ilk ödeme: önce kendi günü gelir */const k=r.tarih>td?r.tarih:hatIlk(r.tarih,r.hat.p,td);return{r,k,kal:gunFark(k,td)}}).sort((a,b)=>a.k.localeCompare(b.k))}
 function hatOde(i){const x=hatYakin()[i];if(x)openForm(x.k,null,x.r)}
 /* ===== AJANDA: günlük, toplantı, not, hatırlatma ===== */
 const AT={gunluk:["📔","Günlük","#3f8f87","ör. Temizlik günü"],toplanti:["👥","Toplantı","#3d6fb0","ör. Teams toplantısı"],not:["📌","Not","#b8932e","ör. Kargo takip no"],hatirlatma:["⏰","Hatırlatma","#c46a2c","ör. İlaç al"]},AI={gunluk:"📔",toplanti:"👥",not:"📌",hatirlatma:"⏰"};
@@ -455,15 +455,20 @@ const blob2url=b=>new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok
 async function medUp(f){const k=(f.type||"").startsWith("video")?"vid":"img",b=k==="img"?await kucult(f):f,A=await assetsP();
   if(A){const r=await A.upload(b);return {a:r.id,u:r.url,k}}
   if(!col)throw new Error("Bu görünümde ek kaydedilemiyor");
+  /* Android: ek ayrı depoda Blob olarak durur, açılışta yüklenmez */
+  if(window.ftMed){if(b.size>300*1024*1024)throw new Error("Video çok büyük (en fazla 300 MB)");const id="m"+Date.now()+Math.floor(Math.random()*1e3);await window.ftMed.put(id,b,k);MD[id]=URL.createObjectURL(b);return {m:id,k}}
   if(b.size>80*1024*1024)throw new Error("Video çok büyük (en fazla 80 MB)");
   const id="m"+Date.now()+Math.floor(Math.random()*1e3),data=await blob2url(b);await col.doc(id).set({id,med:true,k,data});MD[id]=data;return {m:id,k}}
-async function medDel(x){try{if(x.a){const A=await assetsP();A&&await A.delete(x.a)}else if(x.m){delete MD[x.m];col&&await col.doc(x.m).delete()}}catch(e){}}
-const medSrc=x=>x.m?(MD[x.m]||""):(x.u||("/_blob/"+x.a));
+async function medDel(x){try{if(x.a){const A=await assetsP();A&&await A.delete(x.a)}else if(x.m){if(MD[x.m]&&MD[x.m].startsWith("blob:"))URL.revokeObjectURL(MD[x.m]);delete MD[x.m];if(window.ftMed)await window.ftMed.del(x.m);col&&await col.doc(x.m).delete()}}catch(e){}}
+/* Ek adresi; Android'de ilk görüntülemede depodan okunur, gelince ekrandaki öğeler güncellenir */
+const _mdY={};function medYukle(id){if(_mdY[id]||!window.ftMed)return;_mdY[id]=1;window.ftMed.get(id).then(b=>{if(!b)return;MD[id]=URL.createObjectURL(b);document.querySelectorAll(`[data-mid="${id}"]`).forEach(e=>{e.src=MD[id]+(e.dataset.t||"")})}).catch(()=>{}).finally(()=>{delete _mdY[id]})}
+const medSrc=x=>x.m?(MD[x.m]||(medYukle(x.m),"")):(x.u||("/_blob/"+x.a));
+const mAt=x=>x.m?` data-mid="${esc(x.m)}"`:"";
 /* Küçük resim şeridi */
-const medStrip=(ms,del)=>(ms||[]).map((x,i)=>`<span class="mth" data-mi="${i}">${x.k==="vid"?`<video src="${esc(medSrc(x))}#t=0.5" muted preload="metadata"></video><b class="mpl">▶</b>`:`<img src="${esc(medSrc(x))}" loading="lazy" alt="">`}${del?`<i class="mdx" data-md="${i}">✕</i>`:""}</span>`).join("");
+const medStrip=(ms,del)=>(ms||[]).map((x,i)=>`<span class="mth" data-mi="${i}">${x.k==="vid"?`<video${mAt(x)} data-t="#t=0.5" src="${esc(medSrc(x))}#t=0.5" muted preload="metadata"></video><b class="mpl">▶</b>`:`<img${mAt(x)} src="${esc(medSrc(x))}" loading="lazy" alt="">`}${del?`<i class="mdx" data-md="${i}">✕</i>`:""}</span>`).join("");
 /* Tam ekran görüntüleyici */
 function medShow(ms,i){let j=i;const d=ov(`<div class="mv"><div id="mvb"></div><div class="row" style="justify-content:center;gap:10px;margin-top:10px">${ms.length>1?`<button class="g" id="mvp">‹</button>`:""}<button class="g" id="mvx">Kapat</button>${ms.length>1?`<button class="g" id="mvn">›</button>`:""}</div></div>`);
-  const draw=()=>{const x=ms[j];d.querySelector("#mvb").innerHTML=x.k==="vid"?`<video src="${esc(medSrc(x))}" controls autoplay playsinline></video>`:`<img src="${esc(medSrc(x))}" alt="">`};draw();
+  const draw=()=>{const x=ms[j];d.querySelector("#mvb").innerHTML=x.k==="vid"?`<video${mAt(x)} src="${esc(medSrc(x))}" controls autoplay playsinline></video>`:`<img${mAt(x)} src="${esc(medSrc(x))}" alt="">`};draw();
   d.querySelector("#mvx").onclick=()=>d.remove();d.onclick=e=>{if(e.target===d)d.remove()};
   if(ms.length>1){d.querySelector("#mvp").onclick=()=>{j=(j-1+ms.length)%ms.length;draw()};d.querySelector("#mvn").onclick=()=>{j=(j+1)%ms.length;draw()}}}
 window.medOpen=(id,i)=>{const a=AJ.find(z=>z.id===id);if(a&&a.med)medShow(a.med,i||0)};
@@ -696,7 +701,7 @@ function bilgi(m){try{const d=document.createElement("div");d.className="ov bilg
 let PRO={play:false,pro:true,fiyat:"",hazir:false};
 const proP=()=>window.Capacitor&&window.Capacitor.Plugins&&window.Capacitor.Plugins.TNPro;
 const proVar=()=>!!PRO.pro;
-const PRO_OZ=["🕊️ Finansal özgürlük planı (%4 kuralı, projeksiyon)","🏠 Varlıklarım (enflasyona göre bugünkü değer)","✅ Sınırsız görev (ücretsizde 3)","📷 Notlara, günlüğe ve hatırlatmalara fotoğraf / video","❤️ Uygulamanın gelişimine destek"];
+const PRO_OZ=["🕊️ Finansal özgürlük planı (%4 kuralı, projeksiyon)","🏠 Varlıklarım (enflasyona göre bugünkü değer)","✅ Sınırsız görev (ücretsizde 3)","📷 Tüm kayıtlara fotoğraf, video ve elle çizim","❤️ Uygulamanın gelişimine destek"];
 async function proYukle(){const P=proP();if(!P)return;try{const d=await P.durum();PRO={play:!!d.play,pro:!d.play||!!d.pro,fiyat:d.fiyat||"",hazir:!!d.hazir};render()}catch(e){}}
 async function proAl(){const P=proP();if(!P){bilgi("Satın alma yalnızca Google Play'den kurulan uygulamada çalışır.");return}
   try{const r=await P.satinAl();if(r&&r.pro){PRO.pro=true;document.querySelectorAll(".ov").forEach(x=>x.remove());tost("⭐ TrackNote Pro açıldı, teşekkürler!");render()}else if(r&&r.bekliyor)bilgi("Ödeme onay bekliyor. Onaylanınca Pro kendiliğinden açılır.")}
@@ -1010,9 +1015,9 @@ function alarmList(){const now=Date.now(),end=now+60*864e5,L=[];
   return L.sort((a,b)=>a.at-b.at)}
 const nid=s=>{let h=0;for(const c of s)h=(h*31+c.charCodeAt(0))|0;return Math.abs(h)%2000000000+1};
 /* Android: bekleyen alarmları silip güncel listeyi yeniden kurar */
-let _as=0;function alarmSync(){clearTimeout(_as);_as=setTimeout(async()=>{const P=LN();if(!P)return;try{const p=await P.checkPermissions();if(p.display!=="granted")await P.requestPermissions();
+let _as=0,_izn=0;function alarmSync(){clearTimeout(_as);_as=setTimeout(async()=>{const P=LN();if(!P)return;try{const p=await P.checkPermissions();if(p.display!=="granted"){if(_izn++)return;const r=await P.requestPermissions();if(r.display!=="granted")return}
   const pd=await P.getPending();if(pd.notifications&&pd.notifications.length)await P.cancel({notifications:pd.notifications.map(n=>({id:n.id}))});
-  const L=alarmList().filter(x=>x.at>Date.now()).slice(0,60);if(L.length)await P.schedule({notifications:L.map(x=>({id:nid(x.key),title:x.title,body:x.body||" ",schedule:{at:new Date(x.at),allowWhileIdle:true}}))})}catch(e){}},800)}
+  const L=alarmList().filter(x=>x.at>Date.now()).sort((a,b)=>a.at-b.at).slice(0,120);if(L.length)await P.schedule({notifications:L.map(x=>({id:nid(x.key),title:x.title,body:x.body||" ",schedule:{at:new Date(x.at),allowWhileIdle:true}}))})}catch(e){}},800)}
 /* Tarayıcı: ses, titreşim ve alarm penceresi */
 let _ac=null;const acx=()=>{try{_ac=_ac||new (window.AudioContext||window.webkitAudioContext)();_ac.resume()}catch(e){}return _ac};
 document.addEventListener("pointerdown",acx,{once:true});
@@ -1065,6 +1070,13 @@ const thumb=f=>new Promise(ok=>{const im=new Image();im.onload=()=>{let o="";for
 const fotoBtn=r=>r.foto?` <button class="g" onclick="showImg('${esc(r.id)}')">🧾 Fişi gör</button>`:"";
 /* Ekranın üstüne açılan pencere (modal) oluşturur; boşluğa dokununca kapanır. */
 function ov(h,c){const d=document.createElement("div");d.className="ov "+(c||"");d.innerHTML=h;d.onclick=e=>{if(e.target===d&&!d.classList.contains("sheet"))d.remove()};document.body.appendChild(d);requestAnimationFrame(()=>d.querySelectorAll("textarea").forEach(taBuyut));return d}
+/* Android geri tuşu: açık pencereyi kapatır (uygulamadan çıkmaz). Açık pencere varken geçmişe tek bir kayıt eklenir. */
+(()=>{let hs=false,ign=0;const acik=()=>[...document.querySelectorAll("body>.ov,body>.cizov")];
+  const kontrol=()=>{const n=acik().length;if(n&&!hs){hs=true;try{history.pushState({tnov:1},"")}catch(e){}}else if(!n&&hs){hs=false;ign++;try{history.back()}catch(e){ign--}}};
+  addEventListener("popstate",()=>{if(ign){ign--;return}hs=false;const L=acik(),d=L[L.length-1];
+    if(d){const b=d.classList.contains("cizov")?d.querySelector('[data-k="x"]'):[...d.querySelectorAll("button")].find(x=>/^(İptal|Kapat|Vazgeç|×|✕)$/.test(x.textContent.trim()));if(b)b.click();else d.remove()}
+    setTimeout(kontrol,0)});
+  new MutationObserver(()=>kontrol()).observe(document.body,{childList:true})})();
 /* Açıklama alanı yazdıkça büyür */
 function taBuyut(t){t.style.height="auto";t.style.height=Math.max(t.classList.contains("gn")?200:120,t.scrollHeight+4)+"px"}
 document.addEventListener("input",e=>{if(e.target.tagName==="TEXTAREA"){taBuyut(e.target);imlec()}});

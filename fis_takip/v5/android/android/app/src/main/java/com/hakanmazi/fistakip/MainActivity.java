@@ -2,6 +2,8 @@ package com.hakanmazi.fistakip;
 
 import android.os.Bundle;
 import android.view.View;
+import android.webkit.WebView;
+import androidx.activity.OnBackPressedCallback;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
@@ -34,5 +36,20 @@ public class MainActivity extends BridgeActivity {
                 return ins;
             });
         }
+        // Geri tuşu: sayfada açık pencere varsa onu kapatır (sayfa geçmişinde bir adım geri),
+        // yoksa Android'in normal davranışı (uygulamayı arka plana alır).
+        getOnBackPressedDispatcher().addCallback(this, new OnBackPressedCallback(true) {
+            @Override
+            public void handleOnBackPressed() {
+                WebView w = getBridge() != null ? getBridge().getWebView() : null;
+                if (w != null && w.canGoBack()) {
+                    w.goBack();
+                } else {
+                    setEnabled(false);
+                    getOnBackPressedDispatcher().onBackPressed();
+                    setEnabled(true);
+                }
+            }
+        });
     }
 }
