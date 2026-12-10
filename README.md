@@ -1,5 +1,6 @@
 # ClaudeNotes
 
+- [tanis](tanis/): Tanış, 5-10 metre yakındaki kişilere meslek bildirimi; iki taraf onaylarsa internetsiz sohbet (Android APK)
 - [donustur](donustur/): Dönüştür, Filee benzeri Android dosya dönüştürücü + dosya açıcı + PDF düzenleyici (internetsiz)
 - [bist-takip](bist-takip/): BIST 100 takip uygulaması (fiyatlar, KAP haberleri, ihaleler)
 - [yanki-oyun](yanki-oyun/): Yankı / Echo, karanlıkta ateşböceği oyunu (Türkçe + English, web + Android APK)
