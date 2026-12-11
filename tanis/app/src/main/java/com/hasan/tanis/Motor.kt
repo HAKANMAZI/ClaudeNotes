@@ -15,42 +15,59 @@ import android.content.Context
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
-import com.google.android.gms.common.api.ApiException
-import com.google.android.gms.nearby.Nearby
-import com.google.android.gms.nearby.connection.AdvertisingOptions
-import com.google.android.gms.nearby.connection.ConnectionInfo
-import com.google.android.gms.nearby.connection.ConnectionLifecycleCallback
-import com.google.android.gms.nearby.connection.ConnectionResolution
-import com.google.android.gms.nearby.connection.ConnectionsStatusCodes
-import com.google.android.gms.nearby.connection.DiscoveredEndpointInfo
-import com.google.android.gms.nearby.connection.DiscoveryOptions
-import com.google.android.gms.nearby.connection.EndpointDiscoveryCallback
-import com.google.android.gms.nearby.connection.Payload
-import com.google.android.gms.nearby.connection.PayloadCallback
-import com.google.android.gms.nearby.connection.PayloadTransferUpdate
-import com.google.android.gms.nearby.connection.Strategy
+import com.google.android.gms.location.FusedLocationProviderClient
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
+import com.google.android.gms.location.LocationServices
+import com.google.android.gms.location.Priority
+import org.json.JSONObject
+import java.security.PublicKey
+import javax.crypto.spec.SecretKeySpec
+import kotlin.math.atan2
+import kotlin.math.cos
+import kotlin.math.floor
 import kotlin.math.pow
+import kotlin.math.roundToLong
+import kotlin.math.sin
+import kotlin.math.sqrt
 import kotlin.random.Random
 
 /**
- * TANIŞ MOTORU
+ * TANIŞ MOTORU — iki yoldan kişi bulur:
  *
- * 1) BLE ile her telefon kısa bir "jeton" yayar, diğerleri sinyal gücünden (RSSI)
- *    yaklaşık mesafeyi hesaplar.  → 5-10 metre filtresi buradan.
- * 2) Google Nearby ile her telefon "jeton + meslek" yayınlar ve diğerlerini bulur.
- *    İnternet gerekmez: Bluetooth / Wi-Fi Direct / aynı Wi-Fi kullanır.
- * 3) Bir kişi sınır mesafeye girince bildirim: "Yakınında bir Avukat var".
- * 4) Nearby bağlantısı İKİ TARAF da kabul edince açılır → sohbet.
- *    Ad ve not ancak bağlantıdan sonra paylaşılır; önce sadece meslek görünür.
+ *  A) BLUETOOTH (5-20 m, internetsiz)
+ *     Her telefon küçük bir yayın yapar: jeton + meslek + aradığı meslekler.
+ *     Sinyal gücünden (RSSI) yaklaşık mesafe hesaplanır.
+ *
+ *  B) KONUM + İNTERNET (50 m - 1 km)
+ *     Dünya 0,02 derecelik hücrelere bölünür (~2 km). Her telefon kendi
+ *     hücresine "buradayım" yayınlar, kendi hücresini + 8 komşusunu dinler.
+ *     Mesafe iki GPS noktası arasından hesaplanır.
+ *
+ *  Aynı kişi iki yoldan da görülebilir: ikisi de aynı "jeton"u kullanır, tek kişi sayılır.
+ *  Tanışma isteği, kabul ve sohbet internet kanalından, uçtan uca şifreli gider.
  */
 object Motor {
-    private const val SERVIS = "com.hasan.tanis.SERVIS"
+    private const val KOK = "tanis/v2"
     private val BLE_UUID: ParcelUuid = ParcelUuid.fromString("0000A7A7-0000-1000-8000-00805F9B34FB")
     private const val OLCUM_1M = -59.0   // 1 metredeki tahmini sinyal gücü
-    private const val ORTAM = 2.5        // iç mekân / kalabalık için zayıflama katsayısı
+    private const val ORTAM = 2.5        // iç mekân / kalabalık zayıflama katsayısı
+    private const val HUCRE = 0.02       // derece (~2 km)
 
-    data class Kisi(val uc: String, val jeton: String, var meslek: String,
-                    var ad: String = "", var not: String = "")
+    /** Bir kişi. Ad ve not sadece iki taraf onaylayınca dolar. */
+    class Kisi(val jeton: String) {
+        var meslek = -1
+        var arar: Set<Int> = emptySet()
+        var lat = 0.0; var lon = 0.0; var konumZaman = 0L
+        var rssi: Double? = null; var rssiZaman = 0L
+        var anahtar: PublicKey? = null
+        var sir: SecretKeySpec? = null
+        var ad = ""; var not = ""
+        var sonGorulme = 0L
+    }
+
+    data class Olcum(val metre: Double, val bluetooth: Boolean)
     data class Mesaj(val benden: Boolean, val yazi: String, val sistem: Boolean = false,
                      val zaman: Long = System.currentTimeMillis())
 
@@ -58,24 +75,25 @@ object Motor {
     private val ui = Handler(Looper.getMainLooper())
 
     var calisiyor = false; private set
-    var durum = ""; private set
+    var internet = false; private set
+    var bluetooth = false; private set
+    var konumVar = false; private set
     var limitMetre = 10
     var acikSohbet: String? = null
 
     private var jeton = ""
-    private var jetonBayt = ByteArray(4)
+    private var benLat = 0.0
+    private var benLon = 0.0
 
-    val kisiler = linkedMapOf<String, Kisi>()            // uç -> kişi
-    private val rssi = mutableMapOf<String, Double>()     // jeton -> ortalama sinyal
-    private val rssiZaman = mutableMapOf<String, Long>()
-    private val bildirilen = mutableSetOf<String>()       // bildirimi gitmiş jetonlar
-    val onaylanan = mutableSetOf<String>()                // ben "Tanış" dedim
-    val bekleyen = mutableSetOf<String>()                 // karşı taraf istedi, beni bekliyor
+    val kisiler = linkedMapOf<String, Kisi>()       // jeton -> kişi
+    val onaylanan = mutableSetOf<String>()           // ben "Tanış" dedim
+    val bekleyen = mutableSetOf<String>()            // o istedi, benim cevabımı bekliyor
     val reddeden = mutableSetOf<String>()
-    val bagli = mutableSetOf<String>()
-    private val istekte = mutableSetOf<String>()
-    private val deneme = mutableMapOf<String, Int>()
+    val bagli = mutableSetOf<String>()               // sohbet açık
+    private val bildirilen = mutableSetOf<String>()
     val sohbetler = mutableMapOf<String, MutableList<Mesaj>>()
+
+    private var ag: Ag? = null
 
     // ---------- Ekranları haberdar etme ----------
     private val dinleyiciler = mutableSetOf<() -> Unit>()
@@ -83,13 +101,38 @@ object Motor {
     fun birak(f: () -> Unit) { dinleyiciler -= f }
     private fun haberVer() = ui.post { dinleyiciler.toList().forEach { it() } }
 
-    fun sohbet(uc: String) = sohbetler.getOrPut(uc) { mutableListOf() }
+    fun sohbet(j: String) = sohbetler.getOrPut(j) { mutableListOf() }
+    private fun benimKutum() = "$KOK/u/$jeton"
 
-    /** Yaklaşık mesafe (metre). Son 15 sn'de sinyal yoksa null. */
-    fun mesafe(k: Kisi): Double? {
-        val r = rssi[k.jeton] ?: return null
-        if (System.currentTimeMillis() - (rssiZaman[k.jeton] ?: 0) > 15_000) return null
-        return 10.0.pow((OLCUM_1M - r) / (10 * ORTAM))
+    // ================= FİLTRE ve MESAFE =================
+
+    /** Bu kişinin mesleği benim aradıklarım arasında mı? (boş liste = herkes) */
+    fun eslesir(k: Kisi): Boolean {
+        if (k.meslek < 0) return false
+        val aranan = Profil.arananlar(ctx)
+        return aranan.isEmpty() || k.meslek in aranan
+    }
+
+    /** O da benim mesleğimi arıyor mu? → "Seni de arıyor" rozeti */
+    fun beniArar(k: Kisi): Boolean = k.arar.isEmpty() || Profil.meslek(ctx) in k.arar
+
+    /** Yakında Bluetooth ölçümü daha doğru; yoksa GPS. */
+    fun mesafe(k: Kisi): Olcum? {
+        val simdi = System.currentTimeMillis()
+        val r = k.rssi
+        if (r != null && simdi - k.rssiZaman < 15_000)
+            return Olcum(10.0.pow((OLCUM_1M - r) / (10 * ORTAM)), true)
+        if (konumVar && k.konumZaman > 0 && simdi - k.konumZaman < 90_000)
+            return Olcum(haversine(benLat, benLon, k.lat, k.lon), false)
+        return null
+    }
+
+    /** İki GPS noktası arası metre (dünya küre kabulü) */
+    private fun haversine(a1: Double, o1: Double, a2: Double, o2: Double): Double {
+        val r = 6_371_000.0
+        val da = Math.toRadians(a2 - a1); val dO = Math.toRadians(o2 - o1)
+        val h = sin(da / 2).pow(2) + cos(Math.toRadians(a1)) * cos(Math.toRadians(a2)) * sin(dO / 2).pow(2)
+        return 2 * r * atan2(sqrt(h), sqrt(1 - h))
     }
 
     // ================= BAŞLAT / DURDUR =================
@@ -97,13 +140,15 @@ object Motor {
     fun baslat(c: Context) {
         if (calisiyor) return
         ctx = c.applicationContext
-        Random.nextBytes(jetonBayt)   // her oturumda yeni jeton → iz sürülemez
-        jeton = jetonBayt.joinToString("") { "%02x".format(it) }
+        jeton = ByteArray(4).also { Random.nextBytes(it) }.joinToString("") { "%02x".format(it) }
+        Kripto.yeni()
         calisiyor = true
-        durum = "Etrafındakiler aranıyor…"
         bleBaslat()
-        nearbyBaslat()
+        konumBaslat()
+        ag = Ag(::agMesaji) { b -> internet = b; if (b) varligiYayinla(); haberVer() }
+            .also { it.baslat(jeton, benimKutum()) }
         ui.postDelayed(denetle, 2000)
+        ui.postDelayed(yayinDongusu, 3000)
         haberVer()
     }
 
@@ -111,37 +156,46 @@ object Motor {
     fun durdur() {
         if (!calisiyor) return
         calisiyor = false
-        ui.removeCallbacks(denetle)
+        ui.removeCallbacks(denetle); ui.removeCallbacks(yayinDongusu)
+        bagli.toList().forEach { dogrudan(it, "bitir") }
         try { yayinci?.stopAdvertising(yayinCb) } catch (_: Exception) {}
         try { tarayici?.stopScan(taramaCb) } catch (_: Exception) {}
-        try {
-            istemci.stopAdvertising(); istemci.stopDiscovery(); istemci.stopAllEndpoints()
-        } catch (_: Exception) {}
-        kisiler.clear(); rssi.clear(); rssiZaman.clear(); bildirilen.clear()
-        onaylanan.clear(); bekleyen.clear(); reddeden.clear(); bagli.clear()
-        istekte.clear(); deneme.clear()
-        durum = "Durduruldu."
+        try { konumIstemci?.removeLocationUpdates(konumCb) } catch (_: Exception) {}
+        ui.postDelayed({ ag?.kapat(); ag = null }, 500)   // "bitir" mesajı gitsin
+        internet = false; bluetooth = false; konumVar = false
+        kisiler.clear(); onaylanan.clear(); bekleyen.clear(); reddeden.clear()
+        bagli.clear(); bildirilen.clear()
         haberVer()
     }
 
-    // ================= 1) BLE: MESAFE ÖLÇÜMÜ =================
+    // ================= A) BLUETOOTH =================
 
     private var yayinci: BluetoothLeAdvertiser? = null
     private var tarayici: BluetoothLeScanner? = null
-
     private val yayinCb = object : AdvertiseCallback() {}
+
+    /** Yayın içeriği (10 bayt): jeton(4) + meslek(1) + aradığım meslekler(5) */
+    private fun bleVerisi(): ByteArray {
+        val j = jeton.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+        return j + byteArrayOf(Profil.meslek(ctx).toByte()) + Profil.maske(Profil.arananlar(ctx))
+    }
 
     private val taramaCb = object : ScanCallback() {
         override fun onScanResult(tip: Int, r: ScanResult) {
             val v = r.scanRecord?.getServiceData(BLE_UUID) ?: return
-            if (v.size < 4) return
-            val j = v.copyOf(4).joinToString("") { "%02x".format(it) }
-            if (j == jeton) return
+            if (v.size < 10) return
+            val j = v.copyOfRange(0, 4).joinToString("") { "%02x".format(it) }
+            val meslek = v[4].toInt()
+            val arar = Profil.maskeCoz(v.copyOfRange(5, 10))
             ui.post {
-                val eski = rssi[j]
-                // Sinyal titrek olduğu için yumuşatılmış ortalama
-                rssi[j] = if (eski == null) r.rssi.toDouble() else eski * 0.7 + r.rssi * 0.3
-                rssiZaman[j] = System.currentTimeMillis()
+                if (!calisiyor || j == jeton) return@post
+                val k = kisiler.getOrPut(j) { Kisi(j) }
+                k.meslek = meslek; k.arar = arar
+                val eski = k.rssi
+                // Sinyal titrek: yumuşatılmış ortalama
+                k.rssi = if (eski == null) r.rssi.toDouble() else eski * 0.7 + r.rssi * 0.3
+                k.rssiZaman = System.currentTimeMillis()
+                k.sonGorulme = k.rssiZaman
             }
         }
     }
@@ -149,202 +203,213 @@ object Motor {
     @SuppressLint("MissingPermission")
     private fun bleBaslat() {
         val adaptor = ctx.getSystemService(BluetoothManager::class.java)?.adapter
-        if (adaptor == null || !adaptor.isEnabled) {
-            durum = "Bluetooth kapalı! Mesafe ölçülemez."
-            return
-        }
+        if (adaptor == null || !adaptor.isEnabled) { bluetooth = false; return }
+        bluetooth = true
         try {
             yayinci = adaptor.bluetoothLeAdvertiser
             val ayar = AdvertiseSettings.Builder()
                 .setAdvertiseMode(AdvertiseSettings.ADVERTISE_MODE_LOW_LATENCY)
                 .setTxPowerLevel(AdvertiseSettings.ADVERTISE_TX_POWER_MEDIUM)
-                .setConnectable(false)
-                .build()
+                .setConnectable(false).build()
             val veri = AdvertiseData.Builder()
                 .setIncludeDeviceName(false)
-                .addServiceData(BLE_UUID, jetonBayt)
-                .build()
+                .addServiceData(BLE_UUID, bleVerisi()).build()
             yayinci?.startAdvertising(ayar, veri, yayinCb)
         } catch (_: Exception) {}
         try {
             tarayici = adaptor.bluetoothLeScanner
-            // Boş maske: bizim UUID'li her yayını yakala (ekran kapalıyken de çalışır)
             val filtre = ScanFilter.Builder()
-                .setServiceData(BLE_UUID, ByteArray(4), ByteArray(4))
-                .build()
-            val ayar = ScanSettings.Builder()
-                .setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY)
-                .build()
+                .setServiceData(BLE_UUID, ByteArray(4), ByteArray(4)).build()   // boş maske: hepsini al
+            val ayar = ScanSettings.Builder().setScanMode(ScanSettings.SCAN_MODE_LOW_LATENCY).build()
             tarayici?.startScan(listOf(filtre), ayar, taramaCb)
         } catch (_: Exception) {}
     }
 
-    // ================= 2) NEARBY: BULMA + BAĞLANTI =================
+    // ================= B) KONUM + İNTERNET =================
 
-    private val istemci by lazy { Nearby.getConnectionsClient(ctx) }
+    private var konumIstemci: FusedLocationProviderClient? = null
 
-    /** Karşı tarafa görünen ad: sadece jeton + meslek (isim yok). */
-    private fun benimAdim() = "T1|$jeton|${Profil.meslek(ctx)}"
-
-    private fun nearbyBaslat() {
-        val strateji = Strategy.P2P_CLUSTER   // herkes hem yayınlar hem arar
-        istemci.startAdvertising(benimAdim(), SERVIS, baglantiCb,
-            AdvertisingOptions.Builder().setStrategy(strateji).build())
-            .addOnFailureListener { durum = "Yayın başlatılamadı: ${it.message}"; haberVer() }
-        istemci.startDiscovery(SERVIS, bulmaCb,
-            DiscoveryOptions.Builder().setStrategy(strateji).build())
-            .addOnFailureListener { durum = "Arama başlatılamadı: ${it.message}"; haberVer() }
-    }
-
-    private fun kisiEkle(uc: String, isim: String): Kisi? {
-        val p = isim.split("|", limit = 3)
-        if (p.size < 3 || p[0] != "T1") return null
-        return kisiler.getOrPut(uc) { Kisi(uc, p[1], p[2]) }
-    }
-
-    private val bulmaCb = object : EndpointDiscoveryCallback() {
-        override fun onEndpointFound(uc: String, bilgi: DiscoveredEndpointInfo) {
-            if (bilgi.serviceId != SERVIS) return
-            kisiEkle(uc, bilgi.endpointName)
-            haberVer()
-        }
-        override fun onEndpointLost(uc: String) {
-            if (uc !in bagli) kisiler.remove(uc)
-            haberVer()
+    private val konumCb = object : LocationCallback() {
+        override fun onLocationResult(s: LocationResult) {
+            val l = s.lastLocation ?: return
+            benLat = l.latitude; benLon = l.longitude
+            val ilk = !konumVar
+            konumVar = true
+            ag?.hucreler(komsuHucreler(), benimKutum())
+            if (ilk) varligiYayinla()
         }
     }
 
-    /** Her 2 sn: sınır mesafeye giren yeni biri var mı? */
+    @SuppressLint("MissingPermission")
+    private fun konumBaslat() {
+        try {
+            konumIstemci = LocationServices.getFusedLocationProviderClient(ctx)
+            val istek = LocationRequest.Builder(Priority.PRIORITY_HIGH_ACCURACY, 10_000)
+                .setMinUpdateIntervalMillis(5_000).build()
+            konumIstemci?.requestLocationUpdates(istek, konumCb, Looper.getMainLooper())
+        } catch (_: Exception) {}
+    }
+
+    private fun hucre(a: Double, o: Double) = "${floor(a / HUCRE).toInt()}_${floor(o / HUCRE).toInt()}"
+
+    /** Kendi hücrem + 8 komşu = en az ~1,7 km her yöne → 1 km sınırı rahat kapsanır */
+    private fun komsuHucreler(): Set<String> {
+        val i = floor(benLat / HUCRE).toInt(); val j = floor(benLon / HUCRE).toInt()
+        val s = mutableSetOf<String>()
+        for (di in -1..1) for (dj in -1..1) s += "$KOK/h/${i + di}_${j + dj}"
+        return s
+    }
+
+    /** Konumu ~10 m'ye yuvarlayıp kendi hücreme "buradayım" de (15 sn'de bir). */
+    private fun varligiYayinla() {
+        if (!konumVar || !internet) return
+        val o = JSONObject()
+            .put("j", jeton)
+            .put("m", Profil.meslek(ctx))
+            .put("a", Profil.maske(Profil.arananlar(ctx)).joinToString("") { "%02x".format(it) })
+            .put("la", (benLat * 10_000).roundToLong() / 10_000.0)
+            .put("lo", (benLon * 10_000).roundToLong() / 10_000.0)
+            .put("k", Kripto.acikAnahtar())
+        ag?.yayinla("$KOK/h/${hucre(benLat, benLon)}", o.toString())
+    }
+
+    private val yayinDongusu = object : Runnable {
+        override fun run() {
+            if (!calisiyor) return
+            varligiYayinla()
+            ui.postDelayed(this, 15_000)
+        }
+    }
+
+    private fun anahtarAyarla(k: Kisi, s: String?) {
+        if (k.anahtar != null || s.isNullOrEmpty()) return
+        val p = Kripto.anahtarCoz(s) ?: return
+        k.anahtar = p
+        k.sir = Kripto.ortakAnahtar(p)
+    }
+
+    private fun maskeHex(s: String): Set<Int> = try {
+        Profil.maskeCoz(s.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
+    } catch (_: Exception) { emptySet() }
+
+    /** İnternetten gelen her şey buradan geçer. */
+    private fun agMesaji(konu: String, veri: String) {
+        if (!calisiyor) return
+        val o = try { JSONObject(veri) } catch (_: Exception) { return }
+        if (konu.startsWith("$KOK/h/")) {
+            // ---- Biri "buradayım" dedi ----
+            val j = o.optString("j"); if (j.isEmpty() || j == jeton) return
+            val k = kisiler.getOrPut(j) { Kisi(j) }
+            k.meslek = o.optInt("m", -1)
+            k.arar = maskeHex(o.optString("a"))
+            k.lat = o.optDouble("la"); k.lon = o.optDouble("lo")
+            k.konumZaman = System.currentTimeMillis(); k.sonGorulme = k.konumZaman
+            anahtarAyarla(k, o.optString("k"))
+            return
+        }
+        if (konu != benimKutum()) return
+        // ---- Bana özel mesaj ----
+        val f = o.optString("f"); if (f.isEmpty() || f == jeton) return
+        val k = kisiler.getOrPut(f) { Kisi(f) }
+        if (o.has("m")) k.meslek = o.optInt("m", k.meslek)
+        k.sonGorulme = System.currentTimeMillis()
+        anahtarAyarla(k, o.optString("k"))
+        val d = o.optString("d")
+        when (o.optString("t")) {
+            "istek" -> when {
+                f in bagli -> {}
+                f in onaylanan -> { dogrudan(f, "kabul"); sohbetAc(f) }   // ikimiz de istedik
+                else -> { bekleyen += f; reddeden -= f; Bildirim.istek(ctx, k) }
+            }
+            "kabul" -> if (f in onaylanan && f !in bagli) sohbetAc(f)
+            "red" -> { reddeden += f; onaylanan -= f }
+            "profil" -> k.sir?.let { s -> Kripto.coz(s, d)?.split("|", limit = 2)?.let {
+                k.ad = it.getOrElse(0) { "" }; k.not = it.getOrElse(1) { "" } } }
+            "msj" -> if (f in bagli) k.sir?.let { s ->
+                val yazi = Kripto.coz(s, d) ?: return@let
+                sohbet(f) += Mesaj(false, yazi)
+                if (acikSohbet != f) Bildirim.mesaj(ctx, k, yazi)
+            }
+            "bitir" -> if (bagli.remove(f)) {
+                sohbet(f) += Mesaj(false, "Karşı taraf sohbeti bitirdi.", sistem = true)
+                onaylanan -= f
+            }
+        }
+        haberVer()
+    }
+
+    /** Kişiye özel kutusuna mesaj at. Hassas içerik (d) şifrelenir. */
+    private fun dogrudan(j: String, tur: String, acik: String? = null) {
+        val o = JSONObject().put("t", tur).put("f", jeton)
+            .put("m", Profil.meslek(ctx)).put("k", Kripto.acikAnahtar())
+        if (acik != null) {
+            val s = kisiler[j]?.sir ?: return
+            o.put("d", Kripto.sifrele(s, acik))
+        }
+        ag?.yayinla("$KOK/u/$j", o.toString(), 1)
+    }
+
+    // ================= KARŞILIKLI ONAY =================
+
+    /** "Tanış" ya da "Kabul et". İki taraf da derse sohbet açılır. */
+    fun tanis(j: String): String? {
+        if (!calisiyor) return null
+        if (!internet) return "Tanışmak için internet gerekli."
+        onaylanan += j; reddeden -= j
+        Bildirim.kapat(ctx, j)
+        if (j in bekleyen) { dogrudan(j, "kabul"); sohbetAc(j) }
+        else dogrudan(j, "istek")
+        haberVer()
+        return null
+    }
+
+    fun reddet(j: String) {
+        Bildirim.kapat(ctx, j)
+        if (bekleyen.remove(j)) dogrudan(j, "red")
+        haberVer()
+    }
+
+    private fun sohbetAc(j: String) {
+        if (!bagli.add(j)) return
+        bekleyen -= j
+        sohbet(j) += Mesaj(false, "Sohbet açıldı. Mesajlar uçtan uca şifreli.", sistem = true)
+        dogrudan(j, "profil", "${Profil.ad(ctx)}|${Profil.not(ctx)}")
+        kisiler[j]?.let { Bildirim.baglandi(ctx, it) }
+        haberVer()
+    }
+
+    fun gonder(j: String, yazi: String) {
+        if (j !in bagli || yazi.isBlank()) return
+        dogrudan(j, "msj", yazi)
+        sohbet(j) += Mesaj(true, yazi)
+        haberVer()
+    }
+
+    fun bitir(j: String) {
+        dogrudan(j, "bitir")
+        if (bagli.remove(j)) sohbet(j) += Mesaj(false, "Sohbeti bitirdin.", sistem = true)
+        onaylanan -= j
+        haberVer()
+    }
+
+    // ================= 2 SANİYEDE BİR DENETİM =================
+
     private val denetle = object : Runnable {
         override fun run() {
             if (!calisiyor) return
+            val simdi = System.currentTimeMillis()
+            // 2 dakikadır görünmeyeni listeden çıkar (sohbet açıksa kalsın)
+            kisiler.entries.removeAll { (j, k) -> j !in bagli && simdi - k.sonGorulme > 120_000 }
             for (k in kisiler.values) {
-                if (k.uc in bagli || k.jeton in bildirilen) continue
+                if (k.jeton in bagli || k.jeton in bildirilen || !eslesir(k)) continue
                 val m = mesafe(k) ?: continue
-                if (m <= limitMetre) {
+                if (m.metre <= limitMetre) {
                     bildirilen += k.jeton
                     Bildirim.yakinda(ctx, k, m)
                 }
             }
-            val yakin = kisiler.values.count { (mesafe(it) ?: 99.0) <= limitMetre }
-            durum = if (kisiler.isEmpty()) "Etrafındakiler aranıyor…"
-                    else "Çevrede ${kisiler.size} kişi, $limitMetre m içinde $yakin kişi."
             haberVer()
             ui.postDelayed(this, 2000)
         }
-    }
-
-    // ================= 3) KARŞILIKLI ONAY =================
-
-    /** Ben "Tanış" dedim. Karşı taraf da kabul ederse sohbet açılır. */
-    fun tanis(uc: String) {
-        if (!calisiyor) return
-        onaylanan += uc
-        reddeden -= uc
-        Bildirim.kapat(ctx, uc)
-        if (uc in bekleyen) { istemci.acceptConnection(uc, yukCb); haberVer(); return }
-        if (uc in bagli || uc in istekte) return
-        istekte += uc
-        istemci.requestConnection(benimAdim(), uc, baglantiCb)
-            .addOnFailureListener { e ->
-                istekte -= uc
-                val kod = (e as? ApiException)?.statusCode
-                val n = (deneme[uc] ?: 0) + 1
-                deneme[uc] = n
-                // İkisi aynı anda istediyse çakışabilir → biraz bekleyip yeniden dene
-                if (kod != ConnectionsStatusCodes.STATUS_ALREADY_CONNECTED_TO_ENDPOINT &&
-                    n < 3 && calisiyor && uc !in bagli && uc !in bekleyen) {
-                    ui.postDelayed({ if (uc !in bagli && uc !in bekleyen) tanis(uc) },
-                        1000L + Random.nextLong(2000))
-                }
-                haberVer()
-            }
-        haberVer()
-    }
-
-    fun reddet(uc: String) {
-        Bildirim.kapat(ctx, uc)
-        if (uc in bekleyen) {
-            bekleyen -= uc
-            try { istemci.rejectConnection(uc) } catch (_: Exception) {}
-        }
-        haberVer()
-    }
-
-    private val baglantiCb = object : ConnectionLifecycleCallback() {
-        override fun onConnectionInitiated(uc: String, bilgi: ConnectionInfo) {
-            val k = kisiEkle(uc, bilgi.endpointName)
-            if (k == null) { istemci.rejectConnection(uc); return }
-            if (!bilgi.isIncomingConnection || uc in onaylanan) {
-                // İsteği ben attım ya da zaten "Tanış" demiştim → kabul
-                istemci.acceptConnection(uc, yukCb)
-            } else {
-                bekleyen += uc
-                Bildirim.istek(ctx, k)
-            }
-            haberVer()
-        }
-
-        override fun onConnectionResult(uc: String, s: ConnectionResolution) {
-            istekte -= uc
-            bekleyen -= uc
-            if (s.status.isSuccess) {
-                bagli += uc
-                sohbet(uc) += Mesaj(false, "Sohbet açıldı. İkiniz de onayladınız.", sistem = true)
-                yolla(uc, "P|${Profil.ad(ctx)}|${Profil.not(ctx)}")
-                kisiler[uc]?.let { Bildirim.baglandi(ctx, it) }
-            } else if (s.status.statusCode == ConnectionsStatusCodes.STATUS_CONNECTION_REJECTED) {
-                reddeden += uc
-                onaylanan -= uc
-            }
-            haberVer()
-        }
-
-        override fun onDisconnected(uc: String) {
-            if (bagli.remove(uc)) sohbet(uc) += Mesaj(false, "Bağlantı koptu.", sistem = true)
-            onaylanan -= uc
-            haberVer()
-        }
-    }
-
-    // ================= 4) SOHBET =================
-
-    private fun yolla(uc: String, ham: String) {
-        istemci.sendPayload(uc, Payload.fromBytes(ham.toByteArray(Charsets.UTF_8)))
-    }
-
-    fun gonder(uc: String, yazi: String) {
-        if (uc !in bagli || yazi.isBlank()) return
-        yolla(uc, "M|$yazi")
-        sohbet(uc) += Mesaj(true, yazi)
-        haberVer()
-    }
-
-    fun bitir(uc: String) {
-        try { istemci.disconnectFromEndpoint(uc) } catch (_: Exception) {}
-        if (bagli.remove(uc)) sohbet(uc) += Mesaj(false, "Sohbeti bitirdin.", sistem = true)
-        onaylanan -= uc
-        haberVer()
-    }
-
-    private val yukCb = object : PayloadCallback() {
-        override fun onPayloadReceived(uc: String, yuk: Payload) {
-            val s = String(yuk.asBytes() ?: return, Charsets.UTF_8)
-            val k = kisiler[uc]
-            when {
-                s.startsWith("P|") -> {
-                    val p = s.split("|", limit = 3)
-                    k?.ad = p.getOrElse(1) { "" }
-                    k?.not = p.getOrElse(2) { "" }
-                }
-                s.startsWith("M|") -> {
-                    val yazi = s.substring(2)
-                    sohbet(uc) += Mesaj(false, yazi)
-                    if (acikSohbet != uc && k != null) Bildirim.mesaj(ctx, k, yazi)
-                }
-            }
-            haberVer()
-        }
-        override fun onPayloadTransferUpdate(uc: String, g: PayloadTransferUpdate) {}
     }
 }

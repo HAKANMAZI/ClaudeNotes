@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="ana">#1565C0</color>
+    <color name="arka">#F4F6FA</color>
+    <style name="Tema" parent="Theme.Material3.Light.NoActionBar">
+        <item name="colorPrimary">@color/ana</item>
+        <item name="colorOnPrimary">#FFFFFF</item>
+        <item name="colorPrimaryContainer">#D6E4FF</item>
+        <item name="colorOnPrimaryContainer">#0A2A5E</item>
+        <item name="colorSecondaryContainer">#D6E4FF</item>
+        <item name="android:statusBarColor">@color/ana</item>
+        <item name="android:windowBackground">@color/arka</item>
+    </style>
+</resources>

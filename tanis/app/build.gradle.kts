@@ -11,8 +11,8 @@ android {
         applicationId = "com.hasan.tanis"
         minSdk = 29
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
     }
 
     // Sabit imza: güncellemeler eski sürümün üstüne kurulabilsin
@@ -33,6 +33,11 @@ android {
 }
 
 dependencies {
-    // Google Nearby: yakındaki telefonları bulur, karşılıklı onayla bağlanır
-    implementation("com.google.android.gms:play-services-nearby:19.3.0")
+    // Görünüm: Material 3 (kartlar, çipler, düğmeler)
+    implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation("com.google.android.material:material:1.12.0")
+    // Konum (GPS) — 50 m ile 1 km arası için
+    implementation("com.google.android.gms:play-services-location:21.3.0")
+    // İnternet üzerinden buluşma + sohbet (MQTT)
+    implementation("org.eclipse.paho:org.eclipse.paho.client.mqttv3:1.2.5")
 }

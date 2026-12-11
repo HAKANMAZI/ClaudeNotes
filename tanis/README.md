@@ -1,19 +1,27 @@
-# Tanış — Yakındaki meslek sahipleriyle tanışma (Android)
+# Tanış v2 — Yakındaki meslek sahipleriyle tanışma (Android)
 
-İki kişi 5-10 metre yakına gelince birbirine meslek bildirimi gider.
-İkisi de **Tanış** derse sohbet açılır. İnternet gerekmez.
+Seçtiğin mesafede, aradığın meslekten biri olunca bildirim gelir.
+İkiniz de **Tanış** derseniz sohbet açılır.
 
-- **Mesafe:** Bluetooth (BLE) sinyal gücünden yaklaşık hesap (`Motor.kt`). Sınır: 5 / 10 / 20 m.
-- **Bulma + sohbet:** Google Nearby (Bluetooth / Wi-Fi Direct / aynı Wi-Fi).
-- **Gizlilik:** Önce sadece meslek görünür. Ad ve not, ikisi de onaylayınca paylaşılır. Her açılışta yeni kimlik.
-- Telefon cepteyken de çalışır (ön plan servisi + bildirim).
+## Mesafe
+| Seçenek | Nasıl ölçülür | Gereken |
+|---|---|---|
+| 5 / 10 / 20 m | Bluetooth sinyal gücü (`Motor.kt` A bölümü) | Bluetooth |
+| 50 / 100 / 250 / 500 m / 1 km | GPS + internet (`Motor.kt` B bölümü, `Ag.kt`) | Konum + internet |
 
-## Kullanım
-1. Mesleğini yaz, mesafeyi seç, **Keşfi Başlat**.
-2. Bildirim: "Yakınında bir Avukat var (≈6 m)" → **Tanış** ya da **Geç**.
-3. Karşı taraf da kabul ederse sohbet açılır.
+## Meslek filtresi
+- Mesleğini listeden seçersin (`Profil.kt`).
+- "Kimi arıyorsun?" ile meslek seçersin; sadece onlardan bildirim gelir. Boş = herkes.
+- Karşı taraf da senin mesleğini arıyorsa **Seni de arıyor** rozeti çıkar.
 
-Not: Uygulama iki telefonda da kurulu ve açık olmalı. Mesafe yaklaşıktır (duvar, cep, kalabalık etkiler).
+## Gizlilik
+- Önce sadece meslek görünür; ad ve not onaydan sonra.
+- Konum ~10 m'ye yuvarlanır, her açılışta yeni kimlik.
+- Ad, not ve mesajlar uçtan uca şifreli (`Kripto.kt`, ECDH + AES-GCM).
+- Sunucu: ücretsiz açık MQTT sunucusu (broker.hivemq.com). Google Play'e çıkarken kendi sunucumuza geçilmeli.
+
+## Dosyalar
+`Motor.kt` bulma + onay + sohbet · `Ag.kt` internet · `Kripto.kt` şifreleme · `Profil.kt` tercihler · `MainActivity.kt` ana ekran · `SohbetActivity.kt` sohbet · `Bildirim.kt` bildirimler · `Ui.kt` renkler ve kartlar
 
 ## İndir
 https://github.com/HAKANMAZI/ClaudeNotes/releases/download/tanis/Tanis.apk
