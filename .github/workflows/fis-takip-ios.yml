@@ -1,0 +1,55 @@
+# TrackNote v6 iOS: Capacitor 8 iOS projesini macOS makinesinde derler.
+# Çıktı: TrackNote-unsigned.ipa (imzasız). Telefona kurmak için Sideloadly/AltStore ile kendi
+# Apple Kimliğinle imzala; App Store/TestFlight için Xcode'da imzalayıp yükle (bkz. fis_takip/v6-ios/IOS.md).
+name: TrackNote v6 iOS
+on:
+  push:
+    branches: [main]
+    paths:
+      - "fis_takip/v6-ios/app/**"
+      - ".github/workflows/fis-takip-ios.yml"
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: fis_takip/v6-ios/app
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Bağımlılıkları kur
+        run: npm ci
+      - name: Web kodunu iOS projesine kopyala
+        run: npx cap sync ios
+      - name: Derle (imzasız arşiv)
+        run: |
+          cd ios/App
+          xcodebuild archive \
+            -project App.xcodeproj -scheme App -configuration Release \
+            -destination "generic/platform=iOS" \
+            -archivePath "$RUNNER_TEMP/TrackNote.xcarchive" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            | tail -40
+      - name: IPA paketle
+        run: |
+          mkdir -p "$RUNNER_TEMP/ipa/Payload"
+          cp -R "$RUNNER_TEMP/TrackNote.xcarchive/Products/Applications/App.app" "$RUNNER_TEMP/ipa/Payload/"
+          (cd "$RUNNER_TEMP/ipa" && zip -qry "$GITHUB_WORKSPACE/fis_takip/v6-ios/app/TrackNote-unsigned.ipa" Payload)
+          ls -la TrackNote-unsigned.ipa
+          plutil -p "$RUNNER_TEMP/ipa/Payload/App.app/Info.plist" | grep -E "CFBundleIdentifier|CFBundleShortVersionString|CFBundleVersion"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: TrackNote-ios
+          path: fis_takip/v6-ios/app/TrackNote-unsigned.ipa
+      # Sabit indirme linki: .../releases/download/fis-takip-v6-ios/TrackNote-unsigned.ipa
+      - name: Sabit linke koy
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete fis-takip-v6-ios --yes --cleanup-tag || true
+          gh release create fis-takip-v6-ios TrackNote-unsigned.ipa --title "TrackNote v6 iOS (imzasız IPA)" --notes "TrackNote-unsigned.ipa: Sideloadly/AltStore ile kendi Apple Kimliğinle imzalayıp kur. App Store için fis_takip/v6-ios/IOS.md dosyasına bak."

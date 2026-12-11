@@ -1,0 +1,7 @@
+{
+  "appId": "com.hakanmazi.fistakip",
+  "appName": "TrackNote",
+  "webDir": "www",
+  "ios": { "contentInset": "never", "backgroundColor": "#f6f5f1" },
+  "plugins": { "Keyboard": { "resize": "native" } }
+}

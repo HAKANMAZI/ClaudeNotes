@@ -1,0 +1,15 @@
+{
+  "name": "tracknote-ios",
+  "version": "5.1.1",
+  "private": true,
+  "description": "TrackNote iOS uygulaması (Capacitor 8 ile web arayüzünü yerel iOS kabuğunda çalıştırır)",
+  "devDependencies": { "@capacitor/cli": "8.3.8" },
+  "dependencies": {
+    "@capacitor/core": "8.3.8",
+    "@capacitor/ios": "8.3.8",
+    "@capacitor/filesystem": "8.1.6",
+    "@capacitor/keyboard": "8.0.6",
+    "@capacitor/local-notifications": "8.3.1",
+    "@capacitor/share": "8.0.3"
+  }
+}
