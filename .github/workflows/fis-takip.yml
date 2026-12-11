@@ -7,7 +7,7 @@ on:
   push:
     branches: [main]
     paths:
-      - "fis_takip/v5/android/**"
+      - "fis_takip/v5-android/android/**"
       - ".github/workflows/fis-takip.yml"
   workflow_dispatch:
 permissions:
@@ -17,7 +17,7 @@ jobs:
     runs-on: ubuntu-latest
     defaults:
       run:
-        working-directory: fis_takip/v5/android
+        working-directory: fis_takip/v5-android/android
     env:
       UPLOAD_KEYSTORE_BASE64: ${{ secrets.UPLOAD_KEYSTORE_BASE64 }}
     steps:
@@ -58,8 +58,8 @@ jobs:
         with:
           name: TrackNote-v5
           path: |
-            fis_takip/v5/android/fis-takip-tr.apk
-            fis_takip/v5/android/TrackNote-Play.aab
+            fis_takip/v5-android/android/fis-takip-tr.apk
+            fis_takip/v5-android/android/TrackNote-Play.aab
           if-no-files-found: ignore
       # Sabit indirme linki: .../releases/download/fis-takip-v5/fis-takip-tr.apk
       - name: Sabit linke koy

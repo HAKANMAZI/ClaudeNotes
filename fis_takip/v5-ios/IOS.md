@@ -1,9 +1,9 @@
-# TrackNote iOS (v6) — kurulum ve App Store rehberi
+# TrackNote iOS (v5) — kurulum ve App Store rehberi
 
-Android sürümüyle (v5.1.1) aynı web uygulaması; iPhone kabuğu Capacitor 8. Proje: `fis_takip/v6-ios/app/ios/App`.
+Android sürümüyle (v5.1.1) aynı web uygulaması; iPhone kabuğu Capacitor 8. Proje: `fis_takip/v5-ios/app/ios/App`.
 
 ## 1) Telefona denemek için (App Store hesabı olmadan)
-- GitHub > Releases > `fis-takip-v6-ios` > **TrackNote-unsigned.ipa** indir.
+- GitHub > Releases > `fis-takip-v5-ios` > **TrackNote-unsigned.ipa** indir.
 - Bilgisayarda **Sideloadly** (veya AltStore) ile kendi Apple Kimliğinle imzalayıp iPhone'a kur. Ücretsiz Apple Kimliğiyle imza yedi gün geçerlidir.
 - Bu sürümde Pro satın alma çalışmaz (ürün App Store'da yok). Pro'yu açmak için Ayarlar > Pro > **İnceleme kodu** (`TN-INCELEME-2026`, otuz gün).
 
@@ -20,4 +20,4 @@ Android sürümüyle (v5.1.1) aynı web uygulaması; iPhone kabuğu Capacitor 8.
 - Pro: Google Play yerine StoreKit 2 (`TNPro` eklentisi, `App/MainViewController.swift`).
 - Bildirim: iOS en fazla 64 bekleyen yerel bildirim tutar; uygulama en yakın 60 alarmı kurar.
 - Android'e özgü ayarlar (tam zamanlı alarm, geri tuşu, klavye ayarı) yok.
-- Web kodu: `app/www/index.html` = `fis_takip/v5/artifact/index.html` + `shim.js` (iPhone metin düzeltmeleriyle).
+- Web kodu: `app/www/index.html` = `fis_takip/v5-android/artifact/index.html` + `shim.js` (iPhone metin düzeltmeleriyle).

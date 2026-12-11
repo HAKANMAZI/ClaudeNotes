@@ -18,7 +18,7 @@ yazılmıştır, Android tarafı bunu yerel bir uygulama kabuğunda çalıştır
 
 ## Bilgisayarda derleme
 ```bash
-cd fis_takip/v5/android
+cd fis_takip/v5-android/android
 npm ci                    # Capacitor ve eklentileri kurar
 npx cap sync android      # www/index.html'i Android projesine kopyalar
 npx cap open android      # Android Studio'da açar (Run ▶ ile telefona kurulur)

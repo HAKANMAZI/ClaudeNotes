@@ -21,8 +21,8 @@
   🕊️ Finansal özgürlük planı (%4 kuralı) ve 🏠 varlıklarının enflasyona göre değeri (Pro)
   🔒 İsteğe bağlı PIN kilidi · Reklam yok · Veriler yalnızca telefonunda
 - **Kategori:** Finans (alternatif: Verimlilik) · **İletişim e-postası:** Play hesabındaki e-posta
-- **Gizlilik politikası adresi:** https://github.com/HAKANMAZI/ClaudeNotes/blob/main/fis_takip/v5/GIZLILIK.md
-- **Görseller (hazır):** `fis_takip/v5/play-gorseller/` → `simge-512.png`, `one-cikan-1024x500.png`, `ekran-1..6.png` (1080×1920, örnek verilerle)
+- **Gizlilik politikası adresi:** https://github.com/HAKANMAZI/ClaudeNotes/blob/main/fis_takip/v5-android/GIZLILIK.md
+- **Görseller (hazır):** `fis_takip/v5-android/play-gorseller/` → `simge-512.png`, `one-cikan-1024x500.png`, `ekran-1..6.png` (1080×1920, örnek verilerle)
 
 ## 3) Uygulama içi ürün (Pro)
 - Play Console > Para kazanma > Ürünler > **Uygulama içi ürünler** > Ürün oluştur
