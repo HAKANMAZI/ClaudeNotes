@@ -81,8 +81,9 @@ class MainActivity : ComponentActivity() {
     private fun fotografCek() {
         val klasor = File(cacheDir, "foto").apply { mkdirs() }
         val dosya = File(klasor, "fis.jpg")
-        fotoUri = FileProvider.getUriForFile(this, "com.hasan.fistara.dosya", dosya)
-        kamera.launch(fotoUri)
+        val uri = FileProvider.getUriForFile(this, "com.hasan.fistara.dosya", dosya)
+        fotoUri = uri
+        kamera.launch(uri)
     }
 
     // tessdata'yı assets'ten telefona bir kez kopyala
