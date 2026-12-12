@@ -1,67 +1,117 @@
 package com.hasan.fistara
 
 // Fiş metnini kurallarla (regex) ayrıştırır. Yapay zeka yok.
-data class Urun(val ad: String, val fiyat: Double, val para: String)
+// İki düzeni de tanır:
+//   EKMEK %1            *15,00            (ad ve fiyat aynı satırda)
+//   1 8683262445097 BASKENT SUT ...       (ad üstte,
+//     1 ADET  ₺449,00  1  ₺0,00  ₺449,00   fiyat alt satırda)
+data class Urun(val ad: String, val miktar: String, val fiyat: Double, val para: String)
 data class FisSonuc(
     val urunler: List<Urun>, val toplam: Double?, val kdv: Double?,
-    val tarih: String?, val para: String
-)
+    val tarih: String?, val para: String, val metin: String = ""
+) {
+    val urunToplami get() = urunler.sumOf { it.fiyat }
+    val tutuyor get() = toplam != null && kotlin.math.abs(urunToplami - toplam) < 0.05
+    // Toplam tutuyorsa en iyi sonuç; değilse çok ürün bulan
+    val puan get() = (if (tutuyor) 1000 else 0) + urunler.count { it.fiyat > 0 }
+}
 
 object FisAyristirici {
-    private val PARA = mapOf(
-        "₺" to "TRY", "TL" to "TRY", "TRY" to "TRY", "$" to "USD", "USD" to "USD",
-        "€" to "EUR", "EUR" to "EUR", "£" to "GBP", "GBP" to "GBP", "IQD" to "IQD"
-    )
-    private const val SEMBOL = """(₺|TL|TRY|\$|USD|€|EUR|£|GBP|IQD)"""
-    private const val SAYI = """(\d{1,3}(?:[.\s]\d{3})*,\d{2}|\d+[.,]\d{2})"""
-    private val FIYAT = Regex("""(?:$SEMBOL\s*)?[*#xX]?\s*$SAYI\s*$SEMBOL?\s*$""")
+    private const val BUYUK = "A-ZÇĞİÖŞÜ"
+    private val TUTAR = Regex("""(?<![\d,.])(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})(?!\d)""")
+    private val MIKTAR = Regex("""(\d+(?:[.,]\d+)?)\s*(ADET|AD|KG|GR|LT|PK)\b""", RegexOption.IGNORE_CASE)
+    private val TOPLAM = Regex("""GENEL\s*TOPLAM|\bTOPLAM\b|\bTOTAL\b|\bTUTAR\b""", RegexOption.IGNORE_CASE)
+    private val KDV = Regex("""KDV\s*TUTAR|TOPKDV|TOP\s*KDV""", RegexOption.IGNORE_CASE)
     private val ATLA = Regex(
-        """TOPKDV|KDV|TOPLAM|TOTAL|ARA\s*TOP|NAK[İI]T|KRED[İI]|KART|PARA\s*ÜST|""" +
-        """F[İI]Ş\s*NO|Z\s*NO|EKÜ|VERG[İI]|TAR[İI]H|SAAT|[İI]ND[İI]R""",
+        """KDV|MATRAH|NAK[İI]T|KRED[İI]|KART|PARA\s*[ÜU]ST|ECR|BANK|F[İI]Ş\s*NO|FAT\s*NO|""" +
+        """ETTN|VKN|MERS[İI]S|TAR[İI]H|SAAT|Miktar|Fiyat|Yalnız|[İI]ND[İI]R""",
         RegexOption.IGNORE_CASE
     )
-    private val TOPLAM = Regex("""\b(GENEL\s*)?TOPLAM\b|\bTOTAL\b""", RegexOption.IGNORE_CASE)
-    private val KDV = Regex("""TOPKDV|TOP\s*KDV|KDV\s*TOP""", RegexOption.IGNORE_CASE)
     private val TARIH = Regex("""\b(\d{2}[./-]\d{2}[./-]\d{4})\b""")
-    private val KDV_ORANI = Regex("""\s[%*#$&]?\s*\d{1,2}$""")
-    private val HARF = Regex("""[^A-Za-zÇĞİÖŞÜçğıöşü]""")
+    // 1 8683262445097 BASKENT ... (sıra no bazen yanlış okunur)
+    private val BASLIK = Regex("""^\W*(?:\S{1,3}\s+){0,2}\d{2,14}\s+(?!ADET|KG|AD\b|GR|LT)([$BUYUK].*)$""")
+    private val KELIME = Regex("""[($BUYUK\d][$BUYUK\d.,\-()/%]*""")
+    private val PARA_ISARET = listOf(
+        "USD|\\$" to "USD", "EUR|€" to "EUR", "GBP|£" to "GBP", "IQD|DİNAR" to "IQD"
+    )
 
-    fun sayiya(s: String): Double {
-        var t = s.replace(" ", "")
-        if (t.contains(",")) t = t.replace(".", "").replace(",", ".")  // 1.234,56
-        return t.toDoubleOrNull() ?: 0.0
+    fun sayiya(s: String) = s.replace(".", "").replace(",", ".").toDoubleOrNull() ?: 0.0
+
+    // OCR'ın sık yaptığı hataları düzelt
+    private fun duzelt(s: String): String = s
+        .replace(Regex("""(?<=\d)[Il|](?=\d)|(?<=[^\w])[Iil](?=\d)"""), "1")
+        .replace(Regex("""(?<=[vVuUbLtyY(&£])[iIl](?=\d)"""), "1")   // vi35,00 -> v135,00
+        .replace(Regex("""(?<![\w,])[oO],(?=\d{2})"""), "0,")        // vo,00 -> v0,00
+        .replace(Regex("""(?<=\d)K6\b"""), "KG")
+
+    private fun paraBul(metin: String): String {
+        val oy = mutableMapOf("TRY" to Regex("""TL\b|₺|Türk Lira""", RegexOption.IGNORE_CASE).findAll(metin).count())
+        for ((ad, kod) in PARA_ISARET)
+            oy[kod] = Regex("""(?:$ad)\s*\d+[.,]\d{2}|\d+[.,]\d{2}\s*(?:$ad)""").findAll(metin).count()
+        val en = oy.maxBy { it.value }
+        return if (en.value >= 2) en.key else "TRY"
     }
 
-    fun ayristir(metin: String): FisSonuc {
-        val urunler = mutableListOf<Pair<String, Pair<Double, String?>>>()
-        var toplam: Double? = null
+    // Sadece büyük harf/rakam kelimeleri al, kenardaki çöpleri at
+    private fun kelimeler(t: String): MutableList<String> {
+        val kel = MIKTAR.replace(t, " ").split(Regex("\\s+"))
+            .map { it.trim('|', '©', '<', '>', '—', '-', '_', '*', ',', '.', ';', ':', '\'', '"', '“', '”') }
+            .filter { it.isNotEmpty() && KELIME.matches(it) && !Regex("""\d{6,}""").matches(it) }
+            .toMutableList()
+        while (kel.isNotEmpty() && (kel.last().all { it.isDigit() } ||
+                (kel.last().length <= 2 && !Regex("""\d+[A-Z]+""").matches(kel.last()))))
+            kel.removeAt(kel.size - 1)
+        while (kel.isNotEmpty() && kel.first().length <= 1) kel.removeAt(0)
+        return kel
+    }
+
+    fun ayristir(hamMetin: String): FisSonuc {
+        val para = paraBul(hamMetin)
+        val urunler = mutableListOf<Urun>()
+        val toplamlar = mutableListOf<Double>()
         var kdv: Double? = null
         var tarih: String? = null
-        var para: String? = null
+        var ad = mutableListOf<String>()      // fiyatı alt satırda olan ürün adı
 
-        for (ham in metin.lines()) {
-            val satir = ham.trim()
+        for (ham in hamMetin.lines()) {
+            val satir = duzelt(ham).trim()
             if (satir.isEmpty()) continue
             if (tarih == null) TARIH.find(satir)?.let { tarih = it.groupValues[1] }
-            val m = FIYAT.find(satir) ?: continue
-            val sembol = m.groupValues[1].ifEmpty { m.groupValues[3] }.ifEmpty { null }
-            val tutar = sayiya(m.groupValues[2])
-            if (sembol != null && para == null) para = PARA[sembol]
-            when {
-                KDV.containsMatchIn(satir) -> kdv = tutar
-                TOPLAM.containsMatchIn(satir) -> toplam = tutar
-                !ATLA.containsMatchIn(satir) -> {
-                    val ad = satir.substring(0, m.range.first).trim()
-                        .replace(KDV_ORANI, "").trim(' ', '.', ':', '-', '*')
-                    if (ad.replace(HARF, "").length >= 2)
-                        urunler.add(ad to (tutar to sembol?.let { PARA[it] }))
-                }
+            val tutarlar = TUTAR.findAll(satir).map { it.groupValues[1] }.toList()
+            if (KDV.containsMatchIn(satir) && tutarlar.isNotEmpty()) {
+                kdv = sayiya(tutarlar.last()); ad = mutableListOf(); continue
             }
+            if (TOPLAM.containsMatchIn(satir) && tutarlar.isNotEmpty()) {
+                toplamlar.add(sayiya(tutarlar.last())); ad = mutableListOf(); continue
+            }
+            if (ATLA.containsMatchIn(satir)) {
+                if (tutarlar.isNotEmpty()) ad = mutableListOf()
+                continue
+            }
+            val miktar = MIKTAR.find(satir)
+            val baslik = BASLIK.find(satir)
+            if (baslik != null) {                         // yeni ürün başlığı
+                ad = kelimeler(baslik.groupValues[1])
+                if (tutarlar.isEmpty()) continue
+            } else if (tutarlar.isEmpty() || (miktar == null && tutarlar.size < 2 &&
+                        kelimeler(satir.substring(0, satir.indexOf(tutarlar[0]))).isEmpty())) {
+                if (ad.isNotEmpty()) ad.addAll(kelimeler(satir))   // ad devamı (ör. YAGLI)
+                continue
+            }
+            val on = kelimeler(satir.substring(0, satir.indexOf(tutarlar[0])))
+            val isim = (if (ad.isNotEmpty()) ad else on).joinToString(" ")
+            ad = mutableListOf()
+            if (isim.length < 2) continue
+            var fiyat = sayiya(tutarlar.last())
+            if (fiyat == 0.0 && miktar == null) continue
+            if (fiyat == 0.0 && miktar != null) {          // satır tutarı okunamadı: miktar x birim
+                fiyat = Math.round(sayiya(miktar.groupValues[1].let { if ("," in it) it else "$it,0" }) *
+                        sayiya(tutarlar[0]) * 100) / 100.0
+            }
+            urunler.add(Urun(isim, miktar?.value ?: "", fiyat, para))
         }
-        val anaPara = para ?: "TRY"
-        return FisSonuc(
-            urunler.map { Urun(it.first, it.second.first, it.second.second ?: anaPara) },
-            toplam, kdv, tarih, anaPara
-        )
+        // TUTAR, GENEL TOPLAM... birden çok satır: en çok tekrarlananı al
+        val toplam = toplamlar.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+        return FisSonuc(urunler, toplam, kdv, tarih, para, hamMetin)
     }
 }

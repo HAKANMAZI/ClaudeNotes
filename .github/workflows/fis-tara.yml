@@ -24,7 +24,7 @@ jobs:
       - name: tessdata indir
         run: |
           mkdir -p app/src/main/assets/tessdata
-          for d in tur eng; do
+          for d in tur; do
             curl -sSL -o app/src/main/assets/tessdata/$d.traineddata \
               https://github.com/tesseract-ocr/tessdata_fast/raw/main/$d.traineddata
           done

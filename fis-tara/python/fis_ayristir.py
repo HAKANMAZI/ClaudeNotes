@@ -1,60 +1,157 @@
-"""Fiş metnini ayrıştırır: ürün, fiyat, para birimi, toplam, KDV, tarih.
-Yapay zeka yok: Tesseract OCR + kurallar (regex)."""
+"""Fiş Tara - Python prototipi (uygulamadaki Kotlin kodunun aynısı).
+Yapay zeka yok: otomatik kırpma + Tesseract OCR + kurallar (regex)."""
 import re, sys, subprocess
+import cv2, numpy as np
 
-PARA = {"₺": "TRY", "TL": "TRY", "TRY": "TRY", "$": "USD", "USD": "USD",
-        "€": "EUR", "EUR": "EUR", "£": "GBP", "GBP": "GBP", "IQD": "IQD", "د.ع": "IQD"}
-SEMBOL = r"(₺|TL|TRY|\$|USD|€|EUR|£|GBP|IQD)"
-SAYI = r"(\d{1,3}(?:[.\s]\d{3})*,\d{2}|\d+[.,]\d{2})"
-FIYAT = re.compile(rf"(?:{SEMBOL}\s*)?[*#xX]?\s*{SAYI}\s*{SEMBOL}?\s*$")
-ATLA = re.compile(r"TOPKDV|KDV|TOPLAM|TOTAL|ARA\s*TOP|NAK[İI]T|KRED[İI]|KART|PARA\s*ÜST|"
-                  r"FİŞ\s*NO|FIS\s*NO|Z\s*NO|EKÜ|VERG[İI]|TARİH|SAAT|İNDİR", re.I)
-TOPLAM = re.compile(r"\b(GENEL\s*)?TOPLAM\b|\bTOTAL\b", re.I)
-KDV = re.compile(r"TOPKDV|TOP\s*KDV|KDV\s*TOP", re.I)
+# ---------- 1) Fişi fotoğrafta bul ve kırp ----------
+def bloklar(profil, esik):
+    parca, bas = [], None
+    for i, v in enumerate(list(profil) + [0]):
+        if v > esik and bas is None: bas = i
+        if v <= esik and bas is not None: parca.append([bas, i]); bas = None
+    return parca
+
+def fis_araligi(sapma_prof, parlak_prof, esik):
+    """Yazılı blokları bul; aradaki boşluk fiş kâğıdı kadar parlaksa birleştir."""
+    parca = bloklar(sapma_prof, esik)
+    if not parca: return 0, len(sapma_prof)
+    en = max(parca, key=lambda q: sapma_prof[q[0]:q[1]].sum())
+    x1, x2 = en
+    kagit = parlak_prof[x1:x2].mean()
+    for p in sorted(parca, key=lambda q: abs(q[0] - en[0])):
+        a, b = (x2, p[0]) if p[0] >= x2 else (p[1], x1)
+        if b <= a or abs(parlak_prof[a:b].mean() - kagit) < 20:
+            x1, x2 = min(x1, p[0]), max(x2, p[1])
+    return x1, x2
+
+def fisi_bul(gri, pay=3):
+    """Küçük resimde arka plan deseni kaybolur, fişteki yazılar kalır."""
+    H, W = gri.shape
+    k = 200 / W
+    s = cv2.resize(gri, (200, int(H * k)), interpolation=cv2.INTER_AREA).astype(np.float32)
+    parlak = cv2.blur(s, (9, 9))
+    sapma = np.abs(s - cv2.blur(s, (5, 5)))
+    sut = sapma.mean(0)
+    x1, x2 = fis_araligi(sut, parlak.mean(0), sut.max() * 0.4)
+    sat = cv2.blur(sapma[:, x1:x2].mean(1)[:, None], (1, 9)).ravel()
+    y1, y2 = fis_araligi(sat, parlak[:, x1:x2].mean(1), sat.max() * 0.25)
+    x1, y1 = max(0, x1 - pay), max(0, y1 - pay)
+    x2, y2 = min(200, x2 + pay), min(s.shape[0], y2 + pay)
+    return int(x1 / k), int(y1 / k), int(x2 / k), int(y2 / k)
+
+def hazirla(gri, pay=3):
+    x1, y1, x2, y2 = fisi_bul(gri, pay)
+    ic = (x2 - x1) // 40                        # kenar çöpünü azalt
+    kirp = gri[y1:y2, x1 + ic:x2 - ic]
+    olcek = 1500 / kirp.shape[1]                      # yazı yeterince büyük olsun
+    return cv2.resize(kirp, None, fx=olcek, fy=olcek, interpolation=cv2.INTER_CUBIC), (x1, y1, x2, y2)
+
+# ---------- 2) Metni ayrıştır ----------
+TUTAR = re.compile(r"(?<![\d,.])(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})(?![\d])")
+MIKTAR = re.compile(r"(\d+(?:[.,]\d+)?)\s*(ADET|AD|KG|GR|LT|PK)\b", re.I)
+TOPLAM = re.compile(r"GENEL\s*TOPLAM|\bTOPLAM\b|\bTOTAL\b|\bTUTAR\b", re.I)
+KDV = re.compile(r"KDV\s*TUTAR|TOPKDV|TOP\s*KDV", re.I)
+ATLA = re.compile(r"KDV|MATRAH|NAK[İI]T|KRED[İI]|KART|PARA\s*[ÜU]ST|ECR|BANK|F[İI]Ş\s*NO|"
+                  r"FAT\s*NO|ETTN|VKN|MERS[İI]S|TARİH|SAAT|Miktar|Fiyat|Yalnız|[İI]ND[İI]R", re.I)
 TARIH = re.compile(r"\b(\d{2}[./-]\d{2}[./-]\d{4})\b")
+PARA_ISARET = [(r"USD|\$", "USD"), (r"EUR|€", "EUR"), (r"GBP|£", "GBP"), (r"IQD|DİNAR", "IQD")]
 
+def para_bul(metin):
+    """Para birimi: tutarın hemen yanındaki işaretlere oy ver. Varsayılan TL."""
+    oy = {"TRY": len(re.findall(r"TL\b|₺|Türk Lira", metin, re.I))}
+    for ad, kod in PARA_ISARET:
+        oy[kod] = len(re.findall(rf"(?:{ad})\s*\d+[.,]\d{{2}}|\d+[.,]\d{{2}}\s*(?:{ad})", metin))
+    kod = max(oy, key=oy.get)
+    return kod if oy[kod] >= 2 or kod == "TRY" else "TRY"
 
 def sayiya(s):
-    s = s.replace(" ", "")
-    if "," in s:                      # Türk biçimi: 1.234,56
-        s = s.replace(".", "").replace(",", ".")
-    return float(s)
+    return float(s.replace(".", "").replace(",", "."))
 
+def duzelt(satir):
+    # sayı içindeki I/l harflerini rakama çevir (ör. vI2,90 -> v12,90)
+    satir = re.sub(r"(?<=\d)[Il|](?=\d)|(?<=[^\w])[Iil](?=\d)", "1", satir)
+    satir = re.sub(r"(?<=[vVuUbLtyY(&£])[iIl](?=\d)", "1", satir)        # vi35,00 -> v135,00
+    satir = re.sub(r"(?<![\w,])[oO],(?=\d{2})", "0,", satir)          # vo,00 -> v0,00
+    return re.sub(r"(?<=\d)K6\b", "KG", satir)                        # K6 -> KG
+
+BUYUK = "A-ZÇĞİÖŞÜ"
+# 1 8683262445097 BASKENT ... (sıra no bazen yanlış okunur, barkod 2+ hane)
+BASLIK = re.compile(r"^\W*(?:\S{1,3}\s+){0,2}\d{2,14}\s+(?!ADET|KG|AD\b|GR|LT)([A-ZÇĞİÖŞÜ].*)$")
+
+def kelimeler(t):
+    """Sadece büyük harf/rakam kelimeleri al, kenardaki çöpleri at."""
+    t = MIKTAR.sub(" ", t)
+    kel = [w.strip("|©<>—-_*,.;:'\"“”") for w in t.split()]
+    kel = [w for w in kel if w and re.fullmatch(rf"[({BUYUK}0-9][{BUYUK}0-9.,\-()/%]*", w)
+           and not re.fullmatch(r"\d{6,}", w)]
+    while kel and (kel[-1].isdigit() or (len(kel[-1]) <= 2 and not re.fullmatch(r"\d+[A-Z]+", kel[-1]))):
+        kel.pop()   # sondaki çöp
+    while kel and len(kel[0]) <= 1: kel.pop(0)                         # baştaki çöp
+    return kel
 
 def ayristir(metin):
-    sonuc = {"urunler": [], "toplam": None, "kdv": None, "tarih": None, "para": None}
-    for satir in metin.splitlines():
+    r = {"urunler": [], "toplam": None, "kdv": None, "tarih": None, "para": "TRY"}
+    r["para"] = para_bul(metin)
+    toplamlar = []
+    ad = []                                             # fiyatı alt satırda olan ürün adı
+    for satir in map(duzelt, metin.splitlines()):
         satir = satir.strip()
-        if not satir:
+        if not satir: continue
+        if not r["tarih"] and (t := TARIH.search(satir)): r["tarih"] = t.group(1)
+        tutarlar = TUTAR.findall(satir)
+        if KDV.search(satir) and tutarlar:
+            r["kdv"] = sayiya(tutarlar[-1]); ad = []; continue
+        if TOPLAM.search(satir) and tutarlar:
+            toplamlar.append(sayiya(tutarlar[-1])); ad = []; continue
+        if ATLA.search(satir):
+            if tutarlar: ad = []
             continue
-        if not sonuc["tarih"] and (t := TARIH.search(satir)):
-            sonuc["tarih"] = t.group(1)
-        m = FIYAT.search(satir)
-        if not m:
+        miktar = MIKTAR.search(satir)
+        if b := BASLIK.match(satir):                    # yeni ürün başlığı
+            ad = kelimeler(b.group(1))
+            if not tutarlar: continue
+        elif not tutarlar or (not miktar and len(tutarlar) < 2 and not kelimeler(satir[:satir.find(tutarlar[0])])):
+            if ad and (k := kelimeler(satir)): ad += k  # ad devamı (ör. YAGLI)
             continue
-        sembol = m.group(1) or m.group(3)
-        tutar = sayiya(m.group(2))
-        if sembol and not sonuc["para"]:
-            sonuc["para"] = PARA[sembol]
-        if KDV.search(satir):
-            sonuc["kdv"] = tutar
-        elif TOPLAM.search(satir):
-            sonuc["toplam"] = tutar
-        elif not ATLA.search(satir):
-            ad = re.sub(r"\s[%*#$&]?\s*\d{1,2}$", "", satir[:m.start()].strip()).strip(" .:-*")
-            if len(re.sub(r"[^A-Za-zÇĞİÖŞÜçğıöşü]", "", ad)) >= 2:
-                sonuc["urunler"].append({"ad": ad, "fiyat": tutar, "para": PARA.get(sembol)})
-    sonuc["para"] = sonuc["para"] or "TRY"
-    for u in sonuc["urunler"]:
-        u["para"] = u["para"] or sonuc["para"]
-    return sonuc
+        on = kelimeler(satir[:satir.find(tutarlar[0])])
+        isim = " ".join(ad) if ad else " ".join(on)
+        ad = []
+        if len(isim) < 2: continue
+        if sayiya(tutarlar[-1]) == 0 and not miktar: continue
+        fiyat = sayiya(tutarlar[-1])
+        if miktar and fiyat == 0:   # satır tutarı okunamadı: miktar x birim fiyat
+            fiyat = round(sayiya(miktar.group(1) + (",0" if "," not in miktar.group(1) else "")) * sayiya(tutarlar[0]), 2)
+        r["urunler"].append({"ad": isim, "miktar": miktar.group(0) if miktar else "",
+                             "fiyat": fiyat, "para": r["para"]})
+    if toplamlar:   # TUTAR, GENEL TOPLAM... birden çok satır: en çok tekrarlananı al
+        r["toplam"] = max(toplamlar, key=lambda x: (toplamlar.count(x), toplamlar.index(x)))
+    return r
 
+def puan(r):
+    """Ürünlerin toplamı fişin toplamını tutuyorsa en iyi sonuç budur."""
+    top = sum(u["fiyat"] for u in r["urunler"])
+    tutuyor = r["toplam"] is not None and abs(top - r["toplam"]) < 0.05
+    return (tutuyor, len(r["urunler"]) - sum(u["fiyat"] == 0 for u in r["urunler"]))
+
+DENEMELER = [(3, 4), (6, 4), (3, 6)]          # (kırpma payı, tesseract psm)
+
+def tara(yol, ayrinti=False):
+    gri = cv2.cvtColor(cv2.imread(yol), cv2.COLOR_BGR2GRAY)
+    en_iyi = None
+    for pay, psm in DENEMELER:
+        resim, kutu = hazirla(gri, pay)
+        cv2.imwrite("/tmp/hazir.png", resim)
+        metin = subprocess.run(["tesseract", "/tmp/hazir.png", "-", "-l", "tur", "--psm", str(psm)],
+                               capture_output=True, text=True).stdout
+        r = ayristir(metin)
+        if ayrinti: print("deneme", pay, psm, kutu, puan(r))
+        if en_iyi is None or puan(r) > puan(en_iyi): en_iyi = r
+        if puan(r)[0]: break                    # toplam tuttu, dur
+    return en_iyi
 
 if __name__ == "__main__":
-    metin = subprocess.run(["tesseract", sys.argv[1], "-", "-l", "tur", "--psm", "6"],
-                           capture_output=True, text=True).stdout
-    print(metin)
-    r = ayristir(metin)
+    r = tara(sys.argv[1], "-v" in sys.argv)
     for u in r["urunler"]:
-        print(f"{u['ad']:<25} {u['fiyat']:>9.2f} {u['para']}")
-    print("TOPLAM:", r["toplam"], "KDV:", r["kdv"], "Tarih:", r["tarih"], "Para:", r["para"])
+        print(f"{u['ad']:<36} {u['miktar']:<9} {u['fiyat']:>9.2f} {u['para']}")
+    print("Ürün toplamı:", round(sum(u["fiyat"] for u in r["urunler"]), 2),
+          "| TOPLAM:", r["toplam"], "| KDV:", r["kdv"], "| Tarih:", r["tarih"])
