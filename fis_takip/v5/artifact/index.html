@@ -476,28 +476,27 @@ function medShow(ms,i){let j=i;const d=ov(`<div class="mv"><div id="mvb"></div><
 window.medOpen=(id,i)=>{const a=AJ.find(z=>z.id===id);if(a&&a.med)medShow(a.med,i||0)};
 function openAjd(t,day,rec){document.querySelectorAll(".ov").forEach(x=>x.remove());const [I,N,,P]=AT[t],r=rec||{},hh=r.hat||{},tm=t==="toplanti"||t==="hatirlatma";
   const d=ov(`<div class="md"><b>${I} ${N} ${rec?"düzenle":"ekle"}</b><div style="margin-top:10px"><label class="mu">Başlık</label><input id="ab" value="${esc(r.baslik||"")}" placeholder="${P}">
-  <div class="row"><div style="flex:1"><label class="mu">Tarih</label><input id="ad" type="date" value="${esc(r.tarih||day||ymd(new Date()))}"></div>${tm?`<div style="flex:1"><label class="mu">Saat</label><input id="at" type="time" value="${esc(r.saat||"")}"></div>`:""}</div>
+  <div class="row"${t==="not"?' style="display:none"':""}><div style="flex:1"><label class="mu">Tarih</label><input id="ad" type="date" value="${esc(r.tarih||day||ymd(new Date()))}"></div>${tm?`<div style="flex:1"><label class="mu">Saat</label><input id="at" type="time" value="${esc(r.saat||"")}"></div>`:""}</div>
   ${t==="toplanti"?`<label class="mu">Yer / bağlantı</label><input id="ay" value="${esc(r.yer||"")}">`:""}
   ${tm?`<div class="row" style="align-items:flex-end"><div style="flex:1"><label class="mu">⏰ Alarm</label><select id="al">${[["","Yok"],["0","Tam saatinde"],["5","5 dk önce"],["15","15 dk önce"],["30","30 dk önce"],["60","1 saat önce"],["1440","1 gün önce"]].map(([v,x])=>`<option value="${v}"${String(rec?(r.alarm??""):(t==="toplanti"?15:0))===v?" selected":""}>${x}</option>`).join("")}</select></div><button type="button" class="g" id="atest" style="margin-bottom:10px">🔔 Dene</button></div><div class="mu" style="margin:-4px 0 8px">Saat boşsa alarm 09:00'da çalar.</div>`:""}
   ${t==="gunluk"?`<label class="mu">Bugün nasıl hissettin?</label><div class="gmo">${[5,4,3,2,1].map(k=>`<button type="button" data-mo="${k}" class="${r.mood==k?"on":""}" style="--m:${MO[k][2]}"><span>${MO[k][0]}</span>${MO[k][1]}</button>`).join("")}</div>
    <label class="mu">Neler yaptın?</label><div class="getk">${ETK.map(x=>`<button type="button" data-et="${esc(x)}" class="${(r.etk||[]).includes(x)?"on":""}">${esc(x)}</button>`).join("")}</div>`:""}
-  <label class="mu">${t==="gunluk"?"Bugün neler oldu?":t==="not"?"Genel not":"Açıklama"}</label><textarea id="am" class="${t==="gunluk"?"gn":""}" rows="${t==="gunluk"?6:3}">${esc(r.metin||"")}</textarea>
-  ${t==="not"?`<div class="grb"><b>🗓️ Tarihli kayıtlar</b><div class="mu" style="margin:2px 0 6px">Aynı konuyu tarihle takip et: örn. geçen ay 20k, bu ay 30k.</div>
-   <div class="row" style="align-items:flex-end"><div style="flex:0 0 140px"><label class="mu">Tarih</label><input id="grd" type="date" value="${ymd(new Date())}"></div><button type="button" id="grb" style="margin-bottom:10px;flex:1">+ Kayıt ekle</button></div>
-   <textarea id="grm" rows="2" placeholder="Yeni kayıt: bu ay 30k…"></textarea><div id="grl"></div></div>`:""}
+  <label class="mu">${t==="gunluk"?"Bugün neler oldu?":t==="not"?"Yeni kayıt":"Açıklama"}</label><textarea id="am" class="${t==="gunluk"?"gn":""}" rows="${t==="gunluk"?6:3}"${t==="not"?' placeholder="Yaz… örn. bu ay 30k"':""}>${t==="not"?"":esc(r.metin||"")}</textarea>
+  ${t==="not"?`<div class="row" style="align-items:center;margin:2px 0 6px"><input id="grd" type="date" value="${ymd(new Date())}" style="flex:0 0 150px"><button type="button" id="grb" style="flex:1">+ Ekle</button></div>
+   <div class="mu" id="grs" style="min-height:18px;margin-bottom:6px">Eklediklerin kendiliğinden kaydedilir.</div><div id="grl"></div>`:""}
   <div class="mst" id="ams"></div><label class="mbtn" id="amb">📷 Fotoğraf / 🎥 Video ekle${proVar()?"":" ⭐"}<input id="amf" type="file" accept="image/*,video/*" multiple hidden></label><div class="mu" id="amu" style="margin:-2px 0 8px"></div>
   ${tm?`<div class="row"><div style="flex:1"><label class="mu">🔁 Tekrar</label><select id="ar">${TKR.map(([v,x])=>`<option value="${v}"${(hh.p||"")===v?" selected":""}>${x}</option>`).join("")}</select></div>${t==="hatirlatma"?`<div style="flex:1"><label class="mu">Kaç gün önce</label><select id="ag">${[0,1,3,7,15].map(x=>`<option value="${x}"${(hh.g??1)===x?" selected":""}>${x?x+" gün":"Aynı gün"}</option>`).join("")}</select></div>`:""}</div>`:""}
   </div><div class="row">${rec?`<button class="g" id="adel">Sil</button>`:""}<button class="g" id="ax">İptal</button><button id="asv">Kaydet</button></div></div>`,"sheet");
   const q=i=>d.querySelector("#"+i);
-  /* Notlar: tarihli kayıtlar (gir). Yeni kayıt en üstte; her kaydın tarihi ve metni düzenlenebilir, ✕ ile silinir */
-  const gir=(r.gir||[]).map(x=>({t:x.t,m:x.m}));
+  /* Notlar: her not tarihli kayıtlardan oluşur (gir). Ekle'ye basınca hemen kaydedilir. Eski "açıklama" ilk kayıt olur. */
+  const gir=(r.gir||[]).map(x=>({t:x.t,m:x.m}));if(t==="not"&&r.metin)gir.push({t:r.tarih||ymd(new Date()),m:r.metin});
+  let otoT=0;const oto=(hemen)=>{clearTimeout(otoT);otoT=setTimeout(()=>kaydet(false,true),hemen?0:700)};
   const grdraw=()=>{const L=q("grl");if(!L)return;const ix=gir.map((x,i)=>i).sort((a,b)=>(gir[b].t||"").localeCompare(gir[a].t||"")||b-a);
-    L.innerHTML=ix.map(i=>`<div class="gkr" data-i="${i}"><div class="row" style="align-items:center"><input type="date" data-gt="${i}" value="${esc(gir[i].t||"")}" style="flex:0 0 140px"><span style="flex:1"></span><button type="button" class="g" data-gx="${i}" style="padding:2px 10px">✕</button></div><textarea data-gm="${i}" rows="2">${esc(gir[i].m||"")}</textarea></div>`).join("");
-    L.querySelectorAll("[data-gt]").forEach(e=>e.onchange=()=>{gir[+e.dataset.gt].t=e.value;grdraw()});
-    L.querySelectorAll("[data-gm]").forEach(e=>{e.oninput=()=>{gir[+e.dataset.gm].m=e.value;taBuyut(e)};setTimeout(()=>taBuyut(e),0)});
-    L.querySelectorAll("[data-gx]").forEach(e=>e.onclick=()=>{if(e.dataset.ok){gir.splice(+e.dataset.gx,1);grdraw()}else{e.dataset.ok=1;e.textContent="Sil?"}})};
-  const grekle=()=>{const m=q("grm").value.trim();if(!m)return false;gir.push({t:q("grd").value||ymd(new Date()),m});q("grm").value="";q("grm").style.height="";grdraw();return true};
-  if(q("grb")){q("grb").onclick=()=>{if(!grekle())bilgi("Kayıt metnini yaz")};grdraw()}
+    L.innerHTML=ix.map(i=>`<div class="gkr"><div class="row" style="align-items:center"><input type="date" data-gt="${i}" value="${esc(gir[i].t||"")}" style="flex:0 0 150px"><span style="flex:1"></span><button type="button" class="g" data-gx="${i}" style="padding:2px 10px">✕</button></div><textarea data-gm="${i}" rows="2">${esc(gir[i].m||"")}</textarea></div>`).join("");
+    L.querySelectorAll("[data-gt]").forEach(e=>e.onchange=()=>{gir[+e.dataset.gt].t=e.value;grdraw();oto(true)});
+    L.querySelectorAll("[data-gm]").forEach(e=>{e.oninput=()=>{gir[+e.dataset.gm].m=e.value;taBuyut(e);oto()};setTimeout(()=>taBuyut(e),0)});
+    L.querySelectorAll("[data-gx]").forEach(e=>e.onclick=()=>{if(e.dataset.ok){gir.splice(+e.dataset.gx,1);grdraw();oto(true)}else{e.dataset.ok=1;e.textContent="Sil?"}})};
+  if(q("grb")){q("grb").onclick=()=>{if(!q("am").value.trim()){bilgi("Önce kaydı yaz");return}kaydet(false)};grdraw()}
   /* Günlük: ruh hali ve etiket seçimi */
   let mood=r.mood||0;const etk=new Set(r.etk||[]);
   d.querySelectorAll("[data-mo]").forEach(b=>b.onclick=()=>{mood=mood==+b.dataset.mo?0:+b.dataset.mo;d.querySelectorAll("[data-mo]").forEach(x=>x.classList.toggle("on",+x.dataset.mo===mood))});
@@ -511,16 +510,22 @@ function openAjd(t,day,rec){document.querySelectorAll(".ov").forEach(x=>x.remove
   yaziBar(q("am"),()=>{if(!proVar())return proTeklif("Elle çizim");cizimAc(f=>ekle([f]))});
   q("ax").onclick=()=>{yeni.forEach(medDel);d.remove()};if(tm)q("atest").onclick=alarmTest;
   if(rec){const b=q("adel");b.onclick=()=>{if(b.dataset.ok){d.remove();(rec.med||[]).forEach(medDel);delA(rec.id);render()}else{b.dataset.ok=1;b.textContent="Silinsin mi?"}}}
-  q("asv").onclick=()=>{if(yuk){bilgi("Ekler yükleniyor, biraz bekle");return}const o=rec||{id:"a"+Date.now(),ajd:true,t};if(t==="not"&&q("grm")&&q("grm").value.trim())grekle();o.baslik=q("ab").value.trim();o.metin=q("am").value.trim();o.tarih=q("ad").value;
-    if(t==="not"){const g=gir.filter(x=>(x.m||"").trim()&&x.t);if(g.length)o.gir=g.sort((a,b)=>a.t.localeCompare(b.t));else delete o.gir}
-    if(!o.tarih||!(o.baslik||o.metin||md.length||(o.gir&&o.gir.length)||(t==="gunluk"&&mood))){bilgi("Başlık ya da açıklama ve tarih gerekli");return}
+  const kaydet=(kapat,sessiz)=>{if(yuk){if(!sessiz)bilgi("Ekler yükleniyor, biraz bekle");return false}const o=rec||{id:"a"+Date.now(),ajd:true,t};
+    if(t==="not"){const n=q("am").value.trim();if(n){gir.push({t:q("grd").value||ymd(new Date()),m:n});q("am").value="";q("am").style.height="";grdraw()}
+      const g=gir.filter(x=>(x.m||"").trim()&&x.t).sort((a,b)=>a.t.localeCompare(b.t));o.baslik=q("ab").value.trim();delete o.metin;if(g.length)o.gir=g;else delete o.gir;o.tarih=g.length?g[g.length-1].t:(rec&&rec.tarih)||ymd(new Date());
+      if(!(o.baslik||g.length||md.length)){if(!sessiz)bilgi("Başlık ya da kayıt yaz");return false}}
+    else{o.baslik=q("ab").value.trim();o.metin=q("am").value.trim();o.tarih=q("ad").value;
+      if(!o.tarih||!(o.baslik||o.metin||md.length||(t==="gunluk"&&mood))){if(!sessiz)bilgi("Başlık ya da açıklama ve tarih gerekli");return false}}
     if(t==="gunluk"){if(mood)o.mood=mood;else delete o.mood;if(etk.size)o.etk=[...etk];else delete o.etk;if(!rec&&!o.saat){const n=new Date();o.saat=String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0")}}
-    if(md.length)o.med=md;else delete o.med;sil.forEach(medDel);
+    if(md.length)o.med=md;else delete o.med;sil.forEach(medDel);sil.length=0;yeni.length=0;
     if(tm){o.saat=q("at").value;if(!o.saat)delete o.saat;const al=q("al").value;if(al==="")delete o.alarm;else o.alarm=+al}
     if(t==="toplanti"){o.yer=q("ay").value.trim();if(!o.yer)delete o.yer}
     if(t==="hatirlatma")o.hat={p:q("ar").value,g:+q("ag").value};
     else if(t==="toplanti"){if(q("ar").value)o.hat={p:q("ar").value,g:0};else delete o.hat}
-    d.remove();saveA(o,!rec);if(tab==="c"){sel=o.tarih;cm=new Date(o.tarih+"T00:00:00");cm.setDate(1)}render()}}
+    if(kapat)d.remove();const yn=!rec;saveA(o,yn);rec=o;
+    if(t==="not"&&!kapat&&q("grs")){const n=new Date();q("grs").textContent="✓ Kaydedildi "+String(n.getHours()).padStart(2,"0")+":"+String(n.getMinutes()).padStart(2,"0")}
+    if(tab==="c"){sel=o.tarih;cm=new Date(o.tarih+"T00:00:00");cm.setDate(1)}render();return true};
+  q("asv").onclick=()=>kaydet(true);if(t==="not"){q("ab").oninput=()=>oto();q("ax").style.display="none";q("asv").textContent="Tamam"}}
 /* Takvimde güne dokununca açılan pencere: ekleme düğmeleri ve o günün tüm kayıtları. */
 function dayS(k){const [y,m,dd]=k.split("-").map(Number),L=[];
   (cfOk("h")?R:[]).filter(r=>r.tarih===k).forEach(r=>L.push({c:"#c8504a",i:r.tur==="yakit"?"⛽":r.tur==="manuel"?"✍️":"🛒",t:(r.magaza||"Harcama")+(r.hat&&r.hat.p?" 🔔":"")+(r.med&&r.med.length?" 📎"+r.med.length:""),s:[(r.kalemler[0]||{}).kategori,r.acik].filter(Boolean).join(" · "),v:"−"+TL(r.toplam),k:"gd",f:()=>r.tur==="manuel"?editR(r.id):editF(r.id)}));
@@ -765,7 +770,7 @@ const KK_TR=[["🗓️ Takvim","Harcamalar ve tüm kayıtlar takvimde. Üstteki 
  ["✅ Görev","Alışkanlık takibi. + ile görev ekle (yaptım/yapmadım ya da sayısal: 30 dk, 20 sayfa; haftada kaç kez; hatırlatma saati). Haftalık ızgarada kutuya dokun: ✓ → ✗ → boş. Ada dokun: seri, en iyi seri, yüzde ve grafik. Üstte su takipçisi: bardağa dokunarak su ekle; ✎ ile hedef ve isteğe bağlı su hatırlatması (her 1–3 saatte)."],
  ["💰 Finans","Gelir, yatırım ve infak ekle. Aylık / Tümü arasında geç. Kartlara dokununca ayrıntı açılır. Altta istatistikler ve kategori dökümü var."],
  ["📔 Günlük","Takvimde her günün ruh hali yüzü görünür. Güne dokun, o günün kartını gör; ✍️ ya da sağ alttaki + ile yaz. Ruh hali, etiket, fotoğraf ve video eklenebilir."],
- ["📌 Notlar","Kısa notlar. + Ekle ile yaz, fotoğraf/video ekle; 📜 Geçmiş ile hepsini tarihe göre gör. Bir notun içine 🗓️ tarihli kayıtlar ekleyebilirsin: aynı konuyu zaman içinde takip et (geçen ay 20k, bu ay 30k). Liste en son kaydı gösterir."],
+ ["📌 Notlar","Kısa notlar. + Ekle ile yaz, fotoğraf/video ekle; 📜 Geçmiş ile hepsini tarihe göre gör. Bir notun içine tarihli kayıt ekleyebilirsin: yaz, tarihi seç, + Ekle (hemen kaydedilir). Aynı konuyu zaman içinde takip et: geçen ay 20k, bu ay 30k. Liste en son kaydı gösterir."],
  ["⏰ Hatırlatma","Toplantı, hatırlatma ve yaklaşan ödemeler. Alarm süresi seç; Android'de uygulama kapalıyken de bildirim gelir. Toplantı ve hatırlatmalar her gün / hafta / ay / yıl tekrarlanabilir; ödemelere her hafta / ay / yıl hatırlatma eklenebilir."],
  ["🕊️ Özgürlük","%4 kuralı: birikimin yıllık harcamanın 25 katı olunca finansal özgürsün. Değerler kayıtlarından gelir; elle değiştirip deneyebilirsin. 'Nasıl hesaplandı?' adım adım gösterir."],
  ["🏠 Varlıklar","Araba, ev, altın gibi varlıkları alış tarihi ve fiyatıyla ekle; TÜFE'ye göre bugün olması gereken fiyatı gör. Piyasa değeri girersen reel kâr/zarar çıkar."],
