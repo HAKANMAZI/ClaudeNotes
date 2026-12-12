@@ -11,8 +11,20 @@ android {
         applicationId = "com.hasan.fistara"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "2.0"
+        versionCode = 3
+        versionName = "2.1"
+        // Sadece 64 bit telefonlar: APK yarı yarıya küçülür
+        ndk { abiFilters += listOf("arm64-v8a") }
+    }
+
+    // Sabit imza: güncellemeler eski sürümün üstüne kurulabilsin
+    signingConfigs {
+        getByName("debug") {
+            storeFile = file("sabit.keystore")
+            storePassword = "fistara123"
+            keyAlias = "fistara"
+            keyPassword = "fistara123"
+        }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
