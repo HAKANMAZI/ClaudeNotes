@@ -11,8 +11,8 @@ android {
         applicationId = "com.hasan.fistara"
         minSdk = 24
         targetSdk = 34
-        versionCode = 3
-        versionName = "2.1"
+        versionCode = 4
+        versionName = "2.2"
         // Sadece 64 bit telefonlar: APK yarı yarıya küçülür
         ndk { abiFilters += listOf("arm64-v8a") }
     }
@@ -31,8 +31,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    // tessdata sıkıştırılmasın
-    androidResources { noCompress += "traineddata" }
+    // Küçük APK: kullanılmayan kod ve kaynaklar atılır
+    buildTypes {
+        getByName("release") {
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "kurallar.pro")
+            signingConfig = signingConfigs.getByName("debug")   // aynı sabit imza
+        }
+    }
 }
 
 dependencies {

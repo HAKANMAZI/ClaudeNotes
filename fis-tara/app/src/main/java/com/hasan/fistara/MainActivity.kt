@@ -125,6 +125,7 @@ class MainActivity : ComponentActivity() {
                     if (sonuc.tutuyor) break
                 }
                 tess.recycle()
+                File(cacheDir, "foto").deleteRecursively()   // çekilen fotoğrafı yer kaplamasın diye sil
                 val s = enIyi!!; val r = enIyiResim!!
                 runOnUiThread { goster(r, s.metin, s) }
             } catch (e: Exception) {
