@@ -1,6 +1,3 @@
-Gizlilik politikasının güncel konumu: ../v5-android/GIZLILIK.md
-Bu kopya, Google Play mağaza girişindeki eski bağlantı çalışmaya devam etsin diye durur.
-
 # TrackNote — Gizlilik Politikası
 
 Son güncelleme: 6 Aralık 2026

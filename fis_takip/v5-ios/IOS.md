@@ -20,4 +20,4 @@ Android sürümüyle (v5.1.1) aynı web uygulaması; iPhone kabuğu Capacitor 8.
 - Pro: Google Play yerine StoreKit 2 (`TNPro` eklentisi, `App/MainViewController.swift`).
 - Bildirim: iOS en fazla 64 bekleyen yerel bildirim tutar; uygulama en yakın 60 alarmı kurar.
 - Android'e özgü ayarlar (tam zamanlı alarm, geri tuşu, klavye ayarı) yok.
-- Web kodu: `app/www/index.html` = `fis_takip/v5-android/artifact/index.html` + `shim.js` (iPhone metin düzeltmeleriyle).
+- Web kodu: `app/www/index.html` = `fis_takip/v5/artifact/index.html` + `shim.js` (iPhone metin düzeltmeleriyle).
