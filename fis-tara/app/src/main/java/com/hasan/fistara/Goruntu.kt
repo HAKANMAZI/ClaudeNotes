@@ -37,7 +37,7 @@ object Goruntu {
         return l
     }
 
-    // Yazılı blokları bul; aradaki boşluk fiş kâğıdı kadar parlaksa birleştir
+    // Yazılı blokları bul; en yoğun bloğa, kâğıt kadar parlak komşuları ekle
     private fun aralik(sapma: FloatArray, parlak: FloatArray, esik: Float): IntArray {
         val parca = bloklar(sapma, esik)
         if (parca.isEmpty()) return intArrayOf(0, sapma.size)
@@ -46,16 +46,38 @@ object Goruntu {
         val kagit = (x1 until x2).map { parlak[it] }.average()
         for (p in parca.sortedBy { abs(it[0] - en[0]) }) {
             val (a, b) = if (p[0] >= x2) x2 to p[0] else p[1] to x1
-            if (b <= a || abs((a until b).map { parlak[it] }.average() - kagit) < 20) {
-                x1 = minOf(x1, p[0]); x2 = maxOf(x2, p[1])
+            val boslukKagit = b <= a || abs((a until b).map { parlak[it] }.average() - kagit) < 20
+            val blokKagit = abs((p[0] until p[1]).map { parlak[it] }.average() - kagit) < 25  // tahta/metal değil
+            if (boslukKagit && blokKagit) { x1 = minOf(x1, p[0]); x2 = maxOf(x2, p[1]) }
+        }
+        // Kâğıt gibi parlak kaldıkça kenarlara doğru genişlet (yazısız kâğıt kesilmesin)
+        while (x1 > 0 && parlak[x1 - 1] >= kagit - 25) x1--
+        while (x2 < parlak.size && parlak[x2] >= kagit - 25) x2++
+        return intArrayOf(x1, x2)
+    }
+
+    // Alan ortalamasıyla küçült (OpenCV INTER_AREA gibi). Basit küçültme
+    // arka plandaki tahta/metal desenini yok etmez ve kırpma yanlış olur.
+    private fun alanKucult(b: Bitmap, w: Int, h: Int): FloatArray {
+        val W = b.width; val H = b.height
+        val top = FloatArray(w * h); val say = IntArray(w * h)
+        val satir = IntArray(W)
+        val xHedef = IntArray(W) { minOf(w - 1, it * w / W) }
+        for (y in 0 until H) {
+            b.getPixels(satir, 0, W, 0, y, W, 1)
+            val yy = minOf(h - 1, y * h / H) * w
+            for (x in 0 until W) {
+                val c = satir[x]
+                top[yy + xHedef[x]] += 0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)
+                say[yy + xHedef[x]]++
             }
         }
-        return intArrayOf(x1, x2)
+        return FloatArray(w * h) { if (say[it] > 0) top[it] / say[it] else 0f }
     }
 
     fun fisiBul(b: Bitmap, pay: Int): Rect {
         val h = maxOf(1, b.height * K / b.width)
-        val s = gri(Bitmap.createScaledBitmap(b, K, h, true))
+        val s = alanKucult(b, K, h)
         val parlak = bulanik(s, K, h, 4)
         val b2 = bulanik(s, K, h, 2)
         val sapma = FloatArray(s.size) { abs(s[it] - b2[it]) }

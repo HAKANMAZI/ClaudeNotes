@@ -117,15 +117,18 @@ class MainActivity : ComponentActivity() {
                 tess.init(tessHazirla(), "tur")
                 var enIyi: FisSonuc? = null
                 var enIyiResim: Bitmap? = null
+                val sonuclar = mutableListOf<FisSonuc>()
                 for ((i, d) in denemeler.withIndex()) {
                     runOnUiThread { durum.text = "Okunuyor… (deneme ${i + 1}/${denemeler.size})" }
                     val bmp = Goruntu.hazirla(foto, d.pay, d.gen, d.aci)
                     tess.pageSegMode = d.psm
                     tess.setImage(bmp)
                     val sonuc = FisAyristirici.ayristir(tess.utF8Text ?: "")
+                    sonuclar.add(sonuc)
                     if (enIyi == null || sonuc.puan > enIyi.puan) { enIyi = sonuc; enIyiResim = bmp }
                     if (sonuc.tutuyor) break
                 }
+                if (enIyi != null && !enIyi.tutuyor) enIyi = FisAyristirici.oyla(enIyi, sonuclar)
                 tess.recycle()
                 File(cacheDir, "foto").deleteRecursively()   // çekilen fotoğrafı yer kaplamasın diye sil
                 val s = enIyi!!; val r = enIyiResim!!

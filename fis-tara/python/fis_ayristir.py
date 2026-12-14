@@ -6,13 +6,13 @@ import cv2, numpy as np
 # ---------- 1) Fişi fotoğrafta bul ve kırp ----------
 def bloklar(profil, esik):
     parca, bas = [], None
-    for i, v in enumerate(list(profil) + [0]):
+    for i, v in enumerate(list(profil) + [-1e9]):
         if v > esik and bas is None: bas = i
         if v <= esik and bas is not None: parca.append([bas, i]); bas = None
     return parca
 
 def fis_araligi(sapma_prof, parlak_prof, esik):
-    """Yazılı blokları bul; aradaki boşluk fiş kâğıdı kadar parlaksa birleştir."""
+    """Yazılı blokları bul; en yoğun bloğa, kâğıt kadar parlak komşuları ekle."""
     parca = bloklar(sapma_prof, esik)
     if not parca: return 0, len(sapma_prof)
     en = max(parca, key=lambda q: sapma_prof[q[0]:q[1]].sum())
@@ -20,12 +20,17 @@ def fis_araligi(sapma_prof, parlak_prof, esik):
     kagit = parlak_prof[x1:x2].mean()
     for p in sorted(parca, key=lambda q: abs(q[0] - en[0])):
         a, b = (x2, p[0]) if p[0] >= x2 else (p[1], x1)
-        if b <= a or abs(parlak_prof[a:b].mean() - kagit) < 20:
+        bosluk_kagit = b <= a or abs(parlak_prof[a:b].mean() - kagit) < 20
+        blok_kagit = abs(parlak_prof[p[0]:p[1]].mean() - kagit) < 25     # tahta/metal değil
+        if bosluk_kagit and blok_kagit:
             x1, x2 = min(x1, p[0]), max(x2, p[1])
+    # Kâğıt gibi parlak kaldıkça kenarlara doğru genişlet (yazısız kâğıt kesilmesin)
+    while x1 > 0 and parlak_prof[x1 - 1] >= kagit - 25: x1 -= 1
+    while x2 < len(parlak_prof) and parlak_prof[x2] >= kagit - 25: x2 += 1
     return x1, x2
 
 def fisi_bul(gri, pay=3):
-    """Küçük resimde arka plan deseni kaybolur, fişteki yazılar kalır."""
+    """Küçük resimde (alan ortalaması) arka plan deseni kaybolur, fişteki yazılar kalır."""
     H, W = gri.shape
     k = 200 / W
     s = cv2.resize(gri, (200, int(H * k)), interpolation=cv2.INTER_AREA).astype(np.float32)
@@ -77,6 +82,7 @@ def duzelt(satir):
     satir = re.sub(r"(?<=\d)[Il|](?=\d)|(?<=[^\w])[Iil](?=\d)", "1", satir)
     satir = re.sub(r"(?<=[vVuUbLtyY(&£])[iIl](?=\d)", "1", satir)        # vi35,00 -> v135,00
     satir = re.sub(r"(?<![\w,])[oO],(?=\d{2})", "0,", satir)          # vo,00 -> v0,00
+    satir = re.sub(r"(?<=\d),\s(?=\d{2}\b)", ",", satir)                 # 156, 07 -> 156,07
     return re.sub(r"(?<=\d)K6\b", "KG", satir)                        # K6 -> KG
 
 BUYUK = "A-ZÇĞİÖŞÜ"
@@ -128,6 +134,7 @@ def ayristir(metin):
         isim = " ".join(ad) if ad else " ".join(on)
         ad = []
         if len(isim) < 2: continue
+        if not re.search(rf"[{BUYUK}]{{3}}", isim): isim = "(ad okunamadı)"
         if sayiya(tutarlar[-1]) == 0 and not miktar: continue
         fiyat = sayiya(tutarlar[-1])
         if miktar and fiyat == 0:   # satır tutarı okunamadı: miktar x birim fiyat
@@ -142,25 +149,42 @@ def puan(r):
     """Ürünlerin toplamı fişin toplamını tutuyorsa en iyi sonuç budur."""
     top = sum(u["fiyat"] for u in r["urunler"])
     tutuyor = r["toplam"] is not None and abs(top - r["toplam"]) < 0.05
-    return (tutuyor, len(r["urunler"]) - sum(u["fiyat"] == 0 for u in r["urunler"]))
+    dolu = sum(u["fiyat"] > 0 for u in r["urunler"])
+    adli = sum(u["ad"] != "(ad okunamadı)" for u in r["urunler"])
+    return (tutuyor, dolu * 10 + adli)
 
 # (kırpma payı, psm, genişlik, açı): toplam tutana kadar sırayla
 DENEMELER = [(3, 4, 1500, 0), (6, 4, 1500, 0), (3, 6, 1500, 0),
              (3, 4, 2200, 0), (3, 4, 1500, 2), (3, 4, 1500, -2)]
 
+def oyla(en_iyi, sonuclar):
+    """Toplam okunamadıysa: her ürünün fiyatını denemeler arasında oyla."""
+    def kel(ad): return {w for w in ad.split() if len(w) >= 3 and "okunamad" not in w}
+    def ayni(a, b):                                   # en az 2 ortak kelime (tek kelimeyse 1)
+        k1, k2 = kel(a), kel(b)
+        return len(k1 & k2) >= min(2, len(k1), len(k2)) > 0
+    for u in en_iyi["urunler"]:
+        fiyatlar = [v["fiyat"] for r in sonuclar for v in r["urunler"]
+                    if ayni(v["ad"], u["ad"]) and v["fiyat"] > 0]
+        if fiyatlar:
+            kendi = u["fiyat"]                        # eşitlikte en iyi denemenin okuduğu kalır
+            u["fiyat"] = max(set(fiyatlar), key=lambda f: (fiyatlar.count(f), f == kendi))
+    return en_iyi
+
 def tara(yol, ayrinti=False):
     gri = cv2.cvtColor(cv2.imread(yol), cv2.COLOR_BGR2GRAY)
-    en_iyi = None
+    en_iyi, sonuclar = None, []
     for pay, psm, gen, aci in DENEMELER:
         resim, kutu = hazirla(gri, pay, gen, aci)
         cv2.imwrite("/tmp/hazir.png", resim)
         metin = subprocess.run(["tesseract", "/tmp/hazir.png", "-", "-l", "tur", "--psm", str(psm)],
                                capture_output=True, text=True).stdout
         r = ayristir(metin)
-        if ayrinti: print("deneme", pay, psm, gen, aci, puan(r))
+        sonuclar.append(r)
+        if ayrinti: print("deneme", pay, psm, gen, aci, puan(r), [(u["ad"][:12], u["fiyat"]) for u in r["urunler"]])
         if en_iyi is None or puan(r) > puan(en_iyi): en_iyi = r
-        if puan(r)[0]: break                    # toplam tuttu, dur
-    return en_iyi
+        if puan(r)[0]: return r                 # toplam tuttu, dur
+    return oyla(en_iyi, sonuclar)
 
 if __name__ == "__main__":
     r = tara(sys.argv[1], "-v" in sys.argv)

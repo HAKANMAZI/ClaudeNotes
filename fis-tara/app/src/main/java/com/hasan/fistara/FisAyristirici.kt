@@ -12,11 +12,29 @@ data class FisSonuc(
 ) {
     val urunToplami get() = urunler.sumOf { it.fiyat }
     val tutuyor get() = toplam != null && kotlin.math.abs(urunToplami - toplam) < 0.05
-    // Toplam tutuyorsa en iyi sonuç; değilse çok ürün bulan
-    val puan get() = (if (tutuyor) 1000 else 0) + urunler.count { it.fiyat > 0 }
+    // Toplam tutuyorsa en iyi sonuç; değilse fiyatlı ve adı okunan ürünü çok olan
+    val puan get() = (if (tutuyor) 1000 else 0) + urunler.count { it.fiyat > 0 } * 10 +
+            urunler.count { it.ad != FisAyristirici.OKUNAMADI }
 }
 
 object FisAyristirici {
+    const val OKUNAMADI = "(ad okunamadı)"
+
+    // Toplam okunamadıysa: her ürünün fiyatını denemeler arasında oyla
+    fun oyla(enIyi: FisSonuc, sonuclar: List<FisSonuc>): FisSonuc {
+        fun kel(ad: String) = ad.split(" ").filter { it.length >= 3 && "okunamad" !in it }.toSet()
+        fun ayni(a: String, b: String): Boolean {          // en az 2 ortak kelime (tek kelimeyse 1)
+            val k1 = kel(a); val k2 = kel(b)
+            val gerek = minOf(2, k1.size, k2.size)
+            return gerek > 0 && (k1 intersect k2).size >= gerek
+        }
+        return enIyi.copy(urunler = enIyi.urunler.map { u ->
+            val f = sonuclar.flatMap { it.urunler }.filter { ayni(it.ad, u.ad) && it.fiyat > 0 }.map { it.fiyat }
+            if (f.isEmpty()) u
+            else u.copy(fiyat = f.toSet().maxWith(compareBy<Double>({ x -> f.count { it == x } }, { it == u.fiyat })))
+        })
+    }
+
     private const val BUYUK = "A-ZÇĞİÖŞÜ"
     private val TUTAR = Regex("""(?<![\d,.])(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})(?!\d)""")
     private val MIKTAR = Regex("""(\d+(?:[.,]\d+)?)\s*(ADET|AD|KG|GR|LT|PK)\b""", RegexOption.IGNORE_CASE)
@@ -45,6 +63,7 @@ object FisAyristirici {
         .replace(Regex("""(?<=\d)[Il|](?=\d)|(?<=[^\w])[Iil](?=\d)"""), "1")
         .replace(Regex("""(?<=[vVuUbLtyY(&£])[iIl](?=\d)"""), "1")   // vi35,00 -> v135,00
         .replace(Regex("""(?<![\w,])[oO],(?=\d{2})"""), "0,")        // vo,00 -> v0,00
+        .replace(Regex("""(?<=\d),\s(?=\d{2}\b)"""), ",")             // 156, 07 -> 156,07
         .replace(Regex("""(?<=\d)K6\b"""), "KG")
 
     private fun paraBul(metin: String): String {
@@ -104,9 +123,10 @@ object FisAyristirici {
                 continue
             }
             val on = kelimeler(satir.substring(0, satir.indexOf(tutarlar[0])))
-            val isim = (if (ad.isNotEmpty()) ad else on).joinToString(" ")
+            var isim = (if (ad.isNotEmpty()) ad else on).joinToString(" ")
             ad = mutableListOf()
             if (isim.length < 2) continue
+            if (!Regex("""[$BUYUK]{3}""").containsMatchIn(isim)) isim = OKUNAMADI
             var fiyat = sayiya(tutarlar.last())
             if (fiyat == 0.0 && miktar == null) continue
             if (fiyat == 0.0 && miktar != null) {          // satır tutarı okunamadı: miktar x birim
