@@ -1,6 +1,6 @@
 """Fiş Tara - Python prototipi (uygulamadaki Kotlin kodunun aynısı).
 Yapay zeka yok: otomatik kırpma + Tesseract OCR + kurallar (regex)."""
-import re, sys, subprocess
+import re, sys, subprocess, itertools
 import cv2, numpy as np
 
 # ---------- 1) Fişi fotoğrafta bul ve kırp ----------
@@ -25,8 +25,9 @@ def fis_araligi(sapma_prof, parlak_prof, esik):
         if bosluk_kagit and blok_kagit:
             x1, x2 = min(x1, p[0]), max(x2, p[1])
     # Kâğıt gibi parlak kaldıkça kenarlara doğru genişlet (yazısız kâğıt kesilmesin)
-    while x1 > 0 and parlak_prof[x1 - 1] >= kagit - 25: x1 -= 1
-    while x2 < len(parlak_prof) and parlak_prof[x2] >= kagit - 25: x2 += 1
+    kagit_gibi = lambda v: v >= kagit - 25
+    while x1 > 0 and kagit_gibi(parlak_prof[x1 - 1]): x1 -= 1
+    while x2 < len(parlak_prof) and kagit_gibi(parlak_prof[x2]): x2 += 1
     return x1, x2
 
 def fisi_bul(gri, pay=3):
@@ -61,7 +62,7 @@ TUTAR = re.compile(r"(?<![\d,.])(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})(?![\d])")
 MIKTAR = re.compile(r"(\d+(?:[.,]\d+)?)\s*(ADET|AD|KG|GR|LT|PK)\b", re.I)
 TOPLAM = re.compile(r"GENEL\s*TOPLAM|\bTOPLAM\b|\bTOTAL\b|\bTUTAR|KRED[İI]\s*KART|BR[ÜU]T|NAK[İI]T", re.I)
 KDV = re.compile(r"KDV\s*TUTAR|TOPKDV|TOP\s*KDV", re.I)
-ATLA = re.compile(r"KDV|MATRAH|NAK[İI]T|KRED[İI]|KART|PARA\s*[ÜU]ST|ECR|BANK|F[İI]Ş\s*NO|"
+ATLA = re.compile(r"KDV|K[O0D][VWY]\b|K[O0D][VWY]\s*%|^\W*K[O0D][VWY]|MATRAH|NAK[İI]T|KRED[İI]|KART|PARA\s*[ÜU]ST|ECR|BANK|F[İI]Ş\s*NO|"
                   r"FAT\s*NO|ETTN|VKN|MERS[İI]S|TARİH|SAAT|Miktar|Fiyat|Yalnız|[İI]ND[İI]R", re.I)
 TARIH = re.compile(r"\b(0[1-9]|[12]\d|3[01])[./-](0[1-9]|1[0-2])[./-](20\d{2})\b")   # sadece geçerli tarih
 PARA_ISARET = [(r"USD|\$", "USD"), (r"EUR|€", "EUR"), (r"GBP|£", "GBP"), (r"IQD|DİNAR", "IQD")]
@@ -141,8 +142,58 @@ def ayristir(metin):
             fiyat = round(sayiya(miktar.group(1) + (",0" if "," not in miktar.group(1) else "")) * sayiya(tutarlar[0]), 2)
         r["urunler"].append({"ad": isim, "miktar": miktar.group(0) if miktar else "",
                              "fiyat": fiyat, "para": r["para"]})
+    r["toplamlar"] = toplamlar
     if toplamlar:   # TUTAR, GENEL TOPLAM... birden çok satır: en çok tekrarlananı al
         r["toplam"] = max(toplamlar, key=lambda x: (toplamlar.count(x), toplamlar.index(x)))
+    return onar(r)
+
+def lira_haric(x):
+    """₺ işareti çoğu zaman 4/6/8/0 okunur: 4852,35 -> 852,35"""
+    t = f"{x:.2f}"
+    return float(t[1:]) if len(t) >= 6 and t[0] in "4680" else None
+
+def adaylar(x):
+    return [x] + ([lira_haric(x)] if lira_haric(x) is not None else [])
+
+def onar(r):
+    """Ürün toplamı fiş toplamını tutmuyorsa: ₺→4 hatasını ya da çöp satırı (KDV tablosu vb.) düzelt."""
+    us = r["urunler"]
+    toplam_aday = []
+    for t in r.get("toplamlar", []):
+        for a in adaylar(t):
+            if a not in toplam_aday: toplam_aday.append(a)
+    toplam_aday.sort(key=lambda a: -sum(abs(a - b) < .005 or abs(a - (lira_haric(b) or -1)) < .005
+                                        for b in r.get("toplamlar", [])))
+    def dene(T):
+        S = sum(u["fiyat"] for u in us)
+        if abs(S - T) < .05: return us
+        # tek değişiklik: bir satırı sil ya da baştaki 4'ü at
+        degisik = []
+        for i, u in enumerate(us):
+            degisik.append((i, None))
+            if lira_haric(u["fiyat"]) is not None: degisik.append((i, lira_haric(u["fiyat"])))
+        for i, yeni in degisik:
+            if abs(S - us[i]["fiyat"] + (yeni or 0) - T) < .05:
+                return [dict(u, fiyat=yeni) if j == i and yeni is not None else u
+                        for j, u in enumerate(us) if not (j == i and yeni is None)]
+        for (i, y1), (j, y2) in itertools.combinations(degisik, 2):   # iki değişiklik
+            if i == j: continue
+            if abs(S - us[i]["fiyat"] + (y1 or 0) - us[j]["fiyat"] + (y2 or 0) - T) < .05:
+                sonuc = []
+                for k, u in enumerate(us):
+                    yeni = y1 if k == i else y2 if k == j else u["fiyat"]
+                    if (k in (i, j)) and yeni is None: continue
+                    sonuc.append(dict(u, fiyat=yeni))
+                return sonuc
+        return None
+    for T in toplam_aday:
+        if T <= 0: continue
+        yeni = dene(T)
+        if yeni is not None:
+            r["urunler"], r["toplam"] = yeni, T
+            break
+    if r["kdv"] and r["toplam"] and r["kdv"] > r["toplam"] * 0.25 and lira_haric(r["kdv"]):
+        r["kdv"] = lira_haric(r["kdv"])
     return r
 
 def puan(r):

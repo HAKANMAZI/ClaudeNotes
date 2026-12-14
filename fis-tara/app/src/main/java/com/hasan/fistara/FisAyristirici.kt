@@ -41,7 +41,7 @@ object FisAyristirici {
     private val TOPLAM = Regex("""GENEL\s*TOPLAM|\bTOPLAM\b|\bTOTAL\b|\bTUTAR|KRED[İI]\s*KART|BR[ÜU]T|NAK[İI]T""", RegexOption.IGNORE_CASE)
     private val KDV = Regex("""KDV\s*TUTAR|TOPKDV|TOP\s*KDV""", RegexOption.IGNORE_CASE)
     private val ATLA = Regex(
-        """KDV|MATRAH|NAK[İI]T|KRED[İI]|KART|PARA\s*[ÜU]ST|ECR|BANK|F[İI]Ş\s*NO|FAT\s*NO|""" +
+        """KDV|K[O0D][VWY]\b|K[O0D][VWY]\s*%|^\W*K[O0D][VWY]|MATRAH|NAK[İI]T|KRED[İI]|KART|PARA\s*[ÜU]ST|ECR|BANK|F[İI]Ş\s*NO|FAT\s*NO|""" +
         """ETTN|VKN|MERS[İI]S|TAR[İI]H|SAAT|Miktar|Fiyat|Yalnız|[İI]ND[İI]R""",
         RegexOption.IGNORE_CASE
     )
@@ -55,6 +55,49 @@ object FisAyristirici {
     private val PARA_ISARET = listOf(
         "USD|\\$" to "USD", "EUR|€" to "EUR", "GBP|£" to "GBP", "IQD|DİNAR" to "IQD"
     )
+
+    // ₺ işareti çoğu zaman 4/6/8/0 okunur: 4852,35 -> 852,35
+    private fun liraHaric(x: Double): Double? {
+        val t = String.format(java.util.Locale.US, "%.2f", x)
+        return if (t.length >= 6 && t[0] in "4680") t.substring(1).toDoubleOrNull() else null
+    }
+
+    private fun yakin(a: Double, b: Double) = kotlin.math.abs(a - b) < 0.05
+
+    // Ürün toplamı fiş toplamını tutmuyorsa: ₺→4 hatasını ya da çöp satırı (KDV tablosu vb.) düzelt
+    private fun onar(r: FisSonuc, toplamlar: List<Double>): FisSonuc {
+        val us = r.urunler
+        val adaylar = toplamlar.flatMap { listOfNotNull(it, liraHaric(it)) }.distinct()
+            .sortedByDescending { a -> toplamlar.count { b -> yakin(a, b) || liraHaric(b)?.let { yakin(a, it) } == true } }
+        // değişiklik: (satır, yeni fiyat; null = satırı sil)
+        val degisik = us.indices.flatMap { i -> listOfNotNull(i to null, liraHaric(us[i].fiyat)?.let { i to it }) }
+        fun uygula(d: List<Pair<Int, Double?>>) = us.mapIndexedNotNull { k, u ->
+            val c = d.firstOrNull { it.first == k }
+            when { c == null -> u; c.second == null -> null; else -> u.copy(fiyat = c.second!!) }
+        }
+        fun fark(d: Pair<Int, Double?>) = (d.second ?: 0.0) - us[d.first].fiyat
+        val S = us.sumOf { it.fiyat }
+        for (T in adaylar) {
+            if (T <= 0) continue
+            val yeni: List<Urun>? = when {
+                yakin(S, T) -> us
+                else -> degisik.firstOrNull { yakin(S + fark(it), T) }?.let { uygula(listOf(it)) }
+                    ?: run {
+                        for (a in degisik.indices) for (b in a + 1 until degisik.size) {
+                            val x = degisik[a]; val y = degisik[b]
+                            if (x.first != y.first && yakin(S + fark(x) + fark(y), T)) return@run uygula(listOf(x, y))
+                        }
+                        null
+                    }
+            }
+            if (yeni != null) {
+                var kdv = r.kdv
+                if (kdv != null && kdv > T * 0.25) kdv = liraHaric(kdv) ?: kdv
+                return r.copy(urunler = yeni, toplam = T, kdv = kdv)
+            }
+        }
+        return r
+    }
 
     fun sayiya(s: String) = s.replace(".", "").replace(",", ".").toDoubleOrNull() ?: 0.0
 
@@ -137,6 +180,6 @@ object FisAyristirici {
         }
         // TUTAR, GENEL TOPLAM... birden çok satır: en çok tekrarlananı al
         val toplam = toplamlar.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
-        return FisSonuc(urunler, toplam, kdv, tarih, para, hamMetin)
+        return onar(FisSonuc(urunler, toplam, kdv, tarih, para, hamMetin), toplamlar)
     }
 }
