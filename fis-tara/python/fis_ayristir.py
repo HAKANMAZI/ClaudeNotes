@@ -135,11 +135,14 @@ def ayristir(metin):
         isim = " ".join(ad) if ad else " ".join(on)
         ad = []
         if len(isim) < 2: continue
-        if not re.search(rf"[{BUYUK}]{{3}}", isim): isim = "(ad okunamadı)"
+        if not re.search(rf"[{BUYUK}]{{3}}", isim) or re.fullmatch(r"(ADET|AD|KG|GR|LT|PK|\W|\s)+", isim):
+            isim = "(ad okunamadı)"
         if sayiya(tutarlar[-1]) == 0 and not miktar: continue
         fiyat = sayiya(tutarlar[-1])
         if miktar and fiyat == 0:   # satır tutarı okunamadı: miktar x birim fiyat
             fiyat = round(sayiya(miktar.group(1) + (",0" if "," not in miktar.group(1) else "")) * sayiya(tutarlar[0]), 2)
+        if miktar and len(tutarlar) >= 2:
+            fiyat = miktar_kontrol(miktar.group(1), sayiya(tutarlar[0]), fiyat)
         r["urunler"].append({"ad": isim, "miktar": miktar.group(0) if miktar else "",
                              "fiyat": fiyat, "para": r["para"]})
     r["toplamlar"] = toplamlar
@@ -151,6 +154,18 @@ def lira_haric(x):
     """₺ işareti çoğu zaman 4/6/8/0 okunur: 4852,35 -> 852,35"""
     t = f"{x:.2f}"
     return float(t[1:]) if len(t) >= 6 and t[0] in "4680" else None
+
+def miktar_kontrol(miktar, birim, fiyat):
+    """Satır tutarı ≈ miktar × birim fiyat olmalı. Tutmazsa ₺→4 hatasını dene."""
+    try: q = float(miktar.replace(",", "."))
+    except ValueError: return fiyat
+    for b in filter(None, [birim, lira_haric(birim)]):
+        beklenen = q * b
+        tol = max(0.05, beklenen * 0.01)
+        if abs(fiyat - beklenen) <= tol: return fiyat
+        lh = lira_haric(fiyat)
+        if lh is not None and abs(lh - beklenen) <= tol: return lh
+    return fiyat
 
 def adaylar(x):
     return [x] + ([lira_haric(x)] if lira_haric(x) is not None else [])
@@ -192,7 +207,7 @@ def onar(r):
         if yeni is not None:
             r["urunler"], r["toplam"] = yeni, T
             break
-    if r["kdv"] and r["toplam"] and r["kdv"] > r["toplam"] * 0.25 and lira_haric(r["kdv"]):
+    if r["kdv"] and r["toplam"] and r["kdv"] > r["toplam"] * 0.17 and lira_haric(r["kdv"]):
         r["kdv"] = lira_haric(r["kdv"])
     return r
 

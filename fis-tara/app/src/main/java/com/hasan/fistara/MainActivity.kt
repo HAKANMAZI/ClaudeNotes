@@ -24,7 +24,7 @@ class MainActivity : ComponentActivity() {
     private var sonSonuc: FisSonuc? = null
 
     private val kamera = registerForActivityResult(ActivityResultContracts.TakePicture()) { ok ->
-        if (ok) fotoUri?.let { isle(it) }
+        if (ok) fotoUri?.let { isle(it) } else devami = false
     }
     private val galeri = registerForActivityResult(ActivityResultContracts.GetContent()) { uri ->
         uri?.let { isle(it) }
@@ -107,7 +107,10 @@ class MainActivity : ComponentActivity() {
         Deneme(3, KOLON, 2200, 0f), Deneme(3, KOLON, 1500, 2f), Deneme(3, KOLON, 1500, -2f)
     )
 
+    private var devami = false   // true: yeni foto mevcut fişin devamı
+
     private fun isle(uri: Uri) {
+        val ekle = devami; devami = false
         durum.text = "Okunuyor… (birkaç saniye)"
         liste.removeAllViews()
         thread {
@@ -131,7 +134,9 @@ class MainActivity : ComponentActivity() {
                 if (enIyi != null && !enIyi.tutuyor) enIyi = FisAyristirici.oyla(enIyi, sonuclar)
                 tess.recycle()
                 File(cacheDir, "foto").deleteRecursively()   // çekilen fotoğrafı yer kaplamasın diye sil
-                val s = enIyi!!; val r = enIyiResim!!
+                val onceki = sonSonuc
+                val s = if (ekle && onceki != null) FisAyristirici.birlestir(onceki, enIyi!!) else enIyi!!
+                val r = enIyiResim!!
                 runOnUiThread { goster(r, s.metin, s) }
             } catch (e: Exception) {
                 runOnUiThread { durum.text = "Hata: ${e.message}" }
@@ -189,13 +194,20 @@ class MainActivity : ComponentActivity() {
     private fun listeyiCiz() {
         val s = sonSonuc ?: return
         durum.text = "${s.urunler.size} ürün bulundu" + (s.tarih?.let { " • $it" } ?: "") +
-                "\nYanlış satıra dokunup düzeltebilirsiniz."
+                "\nYanlış satıra dokunup düzeltebilirsiniz. Uzun fişi parça parça çekin: 📷 Devamını çek."
         liste.removeAllViews()
         s.urunler.forEachIndexed { i, u ->
             liste.addView(satir(if (u.miktar.isNotEmpty()) "${u.ad}\n   ${u.miktar}" else u.ad,
                 tl(u.fiyat, u.para)).apply { setOnClickListener { urunDuzelt(i) } })
         }
-        liste.addView(Button(this).apply { text = "+ Ürün ekle"; setOnClickListener { urunDuzelt(-1) } })
+        liste.addView(LinearLayout(this).apply {
+            addView(Button(context).apply { text = "+ Ürün ekle"; setOnClickListener { urunDuzelt(-1) } },
+                LinearLayout.LayoutParams(0, -2, 1f))
+            addView(Button(context).apply {
+                text = "📷 Devamını çek"
+                setOnClickListener { devami = true; fotografCek() }
+            }, LinearLayout.LayoutParams(0, -2, 1f))
+        })
         liste.addView(View(this).apply { setBackgroundColor(Color.LTGRAY) }, LinearLayout.LayoutParams(-1, 2))
         s.kdv?.let { liste.addView(satir("KDV", tl(it, s.para))) }
         liste.addView(satir("TOPLAM (fişte)", s.toplam?.let { tl(it, s.para) } ?: "okunamadı — dokunun", true)

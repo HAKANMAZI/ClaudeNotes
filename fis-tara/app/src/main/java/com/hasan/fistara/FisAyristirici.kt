@@ -62,6 +62,36 @@ object FisAyristirici {
         return if (t.length >= 6 && t[0] in "4680") t.substring(1).toDoubleOrNull() else null
     }
 
+    // Satır tutarı ≈ miktar × birim fiyat olmalı. Tutmazsa ₺→4 hatasını dene.
+    private fun miktarKontrol(miktar: String, birim: Double, fiyat: Double): Double {
+        val q = miktar.replace(",", ".").toDoubleOrNull() ?: return fiyat
+        for (b in listOfNotNull(birim, liraHaric(birim))) {
+            val beklenen = q * b
+            val tol = maxOf(0.05, beklenen * 0.01)
+            if (kotlin.math.abs(fiyat - beklenen) <= tol) return fiyat
+            val lh = liraHaric(fiyat)
+            if (lh != null && kotlin.math.abs(lh - beklenen) <= tol) return lh
+        }
+        return fiyat
+    }
+
+    // Uzun fiş parça parça çekilince: yeni parçadaki ürünleri ekle, örtüşenleri atla
+    fun birlestir(eski: FisSonuc, yeni: FisSonuc): FisSonuc {
+        fun kel(ad: String) = ad.split(" ").filter { it.length >= 3 && "okunamad" !in it }.toSet()
+        val eklenecek = yeni.urunler.filter { y ->
+            eski.urunler.none { e ->
+                kotlin.math.abs(e.fiyat - y.fiyat) < 0.01 &&
+                    (e.ad == y.ad || (kel(e.ad) intersect kel(y.ad)).size >= minOf(2, kel(e.ad).size, kel(y.ad).size))
+            }
+        }
+        val birlesik = eski.copy(
+            urunler = eski.urunler + eklenecek,
+            toplam = yeni.toplam ?: eski.toplam, kdv = yeni.kdv ?: eski.kdv,
+            tarih = eski.tarih ?: yeni.tarih, metin = eski.metin + "\n----- devamı -----\n" + yeni.metin
+        )
+        return birlesik
+    }
+
     private fun yakin(a: Double, b: Double) = kotlin.math.abs(a - b) < 0.05
 
     // Ürün toplamı fiş toplamını tutmuyorsa: ₺→4 hatasını ya da çöp satırı (KDV tablosu vb.) düzelt
@@ -92,7 +122,7 @@ object FisAyristirici {
             }
             if (yeni != null) {
                 var kdv = r.kdv
-                if (kdv != null && kdv > T * 0.25) kdv = liraHaric(kdv) ?: kdv
+                if (kdv != null && kdv > T * 0.17) kdv = liraHaric(kdv) ?: kdv
                 return r.copy(urunler = yeni, toplam = T, kdv = kdv)
             }
         }
@@ -169,13 +199,16 @@ object FisAyristirici {
             var isim = (if (ad.isNotEmpty()) ad else on).joinToString(" ")
             ad = mutableListOf()
             if (isim.length < 2) continue
-            if (!Regex("""[$BUYUK]{3}""").containsMatchIn(isim)) isim = OKUNAMADI
+            if (!Regex("""[$BUYUK]{3}""").containsMatchIn(isim) ||
+                Regex("""(ADET|AD|KG|GR|LT|PK|\W|\s)+""").matches(isim)) isim = OKUNAMADI
             var fiyat = sayiya(tutarlar.last())
             if (fiyat == 0.0 && miktar == null) continue
             if (fiyat == 0.0 && miktar != null) {          // satır tutarı okunamadı: miktar x birim
                 fiyat = Math.round(sayiya(miktar.groupValues[1].let { if ("," in it) it else "$it,0" }) *
                         sayiya(tutarlar[0]) * 100) / 100.0
             }
+            if (miktar != null && tutarlar.size >= 2)
+                fiyat = miktarKontrol(miktar.groupValues[1], sayiya(tutarlar[0]), fiyat)
             urunler.add(Urun(isim, miktar?.value ?: "", fiyat, para))
         }
         // TUTAR, GENEL TOPLAM... birden çok satır: en çok tekrarlananı al
