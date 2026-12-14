@@ -20,14 +20,17 @@ object FisAyristirici {
     private const val BUYUK = "A-ZÇĞİÖŞÜ"
     private val TUTAR = Regex("""(?<![\d,.])(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})(?!\d)""")
     private val MIKTAR = Regex("""(\d+(?:[.,]\d+)?)\s*(ADET|AD|KG|GR|LT|PK)\b""", RegexOption.IGNORE_CASE)
-    private val TOPLAM = Regex("""GENEL\s*TOPLAM|\bTOPLAM\b|\bTOTAL\b|\bTUTAR\b""", RegexOption.IGNORE_CASE)
+    private val TOPLAM = Regex("""GENEL\s*TOPLAM|\bTOPLAM\b|\bTOTAL\b|\bTUTAR|KRED[İI]\s*KART|BR[ÜU]T|NAK[İI]T""", RegexOption.IGNORE_CASE)
     private val KDV = Regex("""KDV\s*TUTAR|TOPKDV|TOP\s*KDV""", RegexOption.IGNORE_CASE)
     private val ATLA = Regex(
         """KDV|MATRAH|NAK[İI]T|KRED[İI]|KART|PARA\s*[ÜU]ST|ECR|BANK|F[İI]Ş\s*NO|FAT\s*NO|""" +
         """ETTN|VKN|MERS[İI]S|TAR[İI]H|SAAT|Miktar|Fiyat|Yalnız|[İI]ND[İI]R""",
         RegexOption.IGNORE_CASE
     )
-    private val TARIH = Regex("""\b(\d{2}[./-]\d{2}[./-]\d{4})\b""")
+    // Sadece geçerli tarih (14-17-2026 gibi yanlış okunanlar atlanır)
+    private val TARIH = Regex("""\b(0[1-9]|[12]\d|3[01])[./-](0[1-9]|1[0-2])[./-](20\d{2})\b""")
+    // Metro tipi: 2926282017360 0208515 *MUZ ANAMUR ... (barkoddan sonraki ilk büyük harfli kelime)
+    private val BARKODLU = Regex("""\d[\d)(]{3,}.*?[*«#»\s]([$BUYUK]{3,}(?:\s.*)?)$""")
     // 1 8683262445097 BASKENT ... (sıra no bazen yanlış okunur)
     private val BASLIK = Regex("""^\W*(?:\S{1,3}\s+){0,2}\d{2,14}\s+(?!ADET|KG|AD\b|GR|LT)([$BUYUK].*)$""")
     private val KELIME = Regex("""[($BUYUK\d][$BUYUK\d.,\-()/%]*""")
@@ -76,7 +79,7 @@ object FisAyristirici {
         for (ham in hamMetin.lines()) {
             val satir = duzelt(ham).trim()
             if (satir.isEmpty()) continue
-            if (tarih == null) TARIH.find(satir)?.let { tarih = it.groupValues[1] }
+            if (tarih == null) TARIH.find(satir)?.let { tarih = it.groupValues.drop(1).joinToString(".") }
             val tutarlar = TUTAR.findAll(satir).map { it.groupValues[1] }.toList()
             if (KDV.containsMatchIn(satir) && tutarlar.isNotEmpty()) {
                 kdv = sayiya(tutarlar.last()); ad = mutableListOf(); continue
@@ -89,10 +92,12 @@ object FisAyristirici {
                 continue
             }
             val miktar = MIKTAR.find(satir)
-            val baslik = BASLIK.find(satir)
+            val baslik = BASLIK.find(satir) ?: if (tutarlar.isEmpty()) BARKODLU.find(satir) else null
             if (baslik != null) {                         // yeni ürün başlığı
                 ad = kelimeler(baslik.groupValues[1])
                 if (tutarlar.isEmpty()) continue
+            } else if (ad.isNotEmpty() && tutarlar.isNotEmpty()) {
+                // başlığın altındaki fiyat satırı
             } else if (tutarlar.isEmpty() || (miktar == null && tutarlar.size < 2 &&
                         kelimeler(satir.substring(0, satir.indexOf(tutarlar[0]))).isEmpty())) {
                 if (ad.isNotEmpty()) ad.addAll(kelimeler(satir))   // ad devamı (ör. YAGLI)

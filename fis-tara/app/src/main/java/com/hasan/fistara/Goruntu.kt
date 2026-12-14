@@ -75,16 +75,19 @@ object Goruntu {
         )
     }
 
-    // Kırp, kenar çöpünü azalt, 1500 piksel genişliğe büyüt, gri ton
-    fun hazirla(b: Bitmap, pay: Int): Bitmap {
+    // Kırp, kenar çöpünü azalt, büyüt, gerekirse hafif döndür, gri ton
+    fun hazirla(b: Bitmap, pay: Int, gen: Int = 1500, aci: Float = 0f): Bitmap {
         val r = fisiBul(b, pay)
         val ic = r.width() / 40
         val kirp = Bitmap.createBitmap(b, r.left + ic, r.top, maxOf(1, r.width() - 2 * ic), maxOf(1, r.height()))
-        val olcek = 1500f / kirp.width
-        val buyuk = Bitmap.createScaledBitmap(kirp, 1500, maxOf(1, (kirp.height * olcek).toInt()), true)
+        val olcek = gen.toFloat() / kirp.width
+        val buyuk = Bitmap.createScaledBitmap(kirp, gen, maxOf(1, (kirp.height * olcek).toInt()), true)
         val sonuc = Bitmap.createBitmap(buyuk.width, buyuk.height, Bitmap.Config.ARGB_8888)
         val cm = ColorMatrix().apply { setSaturation(0f) }
-        Canvas(sonuc).drawBitmap(buyuk, 0f, 0f, Paint().apply { colorFilter = ColorMatrixColorFilter(cm) })
+        val c = Canvas(sonuc)
+        c.drawColor(Color.WHITE)
+        if (aci != 0f) c.rotate(-aci, buyuk.width / 2f, buyuk.height / 2f)   // OpenCV ile aynı yön
+        c.drawBitmap(buyuk, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG).apply { colorFilter = ColorMatrixColorFilter(cm) })
         return sonuc
     }
 }

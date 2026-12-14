@@ -98,11 +98,13 @@ class MainActivity : ComponentActivity() {
         return filesDir.absolutePath
     }
 
-    // (kırpma payı, Tesseract sayfa modu): toplam tutana kadar sırayla dene
+    // (kırpma payı, sayfa modu, genişlik, açı): toplam tutana kadar sırayla dene
+    private data class Deneme(val pay: Int, val psm: Int, val gen: Int, val aci: Float)
+    private val KOLON = TessBaseAPI.PageSegMode.PSM_SINGLE_COLUMN
+    private val BLOK = TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK
     private val denemeler = listOf(
-        3 to TessBaseAPI.PageSegMode.PSM_SINGLE_COLUMN,
-        6 to TessBaseAPI.PageSegMode.PSM_SINGLE_COLUMN,
-        3 to TessBaseAPI.PageSegMode.PSM_SINGLE_BLOCK
+        Deneme(3, KOLON, 1500, 0f), Deneme(6, KOLON, 1500, 0f), Deneme(3, BLOK, 1500, 0f),
+        Deneme(3, KOLON, 2200, 0f), Deneme(3, KOLON, 1500, 2f), Deneme(3, KOLON, 1500, -2f)
     )
 
     private fun isle(uri: Uri) {
@@ -117,8 +119,8 @@ class MainActivity : ComponentActivity() {
                 var enIyiResim: Bitmap? = null
                 for ((i, d) in denemeler.withIndex()) {
                     runOnUiThread { durum.text = "Okunuyor… (deneme ${i + 1}/${denemeler.size})" }
-                    val bmp = Goruntu.hazirla(foto, d.first)
-                    tess.pageSegMode = d.second
+                    val bmp = Goruntu.hazirla(foto, d.pay, d.gen, d.aci)
+                    tess.pageSegMode = d.psm
                     tess.setImage(bmp)
                     val sonuc = FisAyristirici.ayristir(tess.utF8Text ?: "")
                     if (enIyi == null || sonuc.puan > enIyi.puan) { enIyi = sonuc; enIyiResim = bmp }
@@ -177,23 +179,83 @@ class MainActivity : ComponentActivity() {
         sonSonuc = s
         resim.setImageBitmap(bmp); resim.visibility = View.VISIBLE   // kırpılmış fiş
         hamMetin.text = metin
-        durum.text = "${s.urunler.size} ürün bulundu" + (s.tarih?.let { " • $it" } ?: "")
+        listeyiCiz()
+    }
+
+    // Sonucu çiz; satıra dokununca düzelt
+    private fun listeyiCiz() {
+        val s = sonSonuc ?: return
+        durum.text = "${s.urunler.size} ürün bulundu" + (s.tarih?.let { " • $it" } ?: "") +
+                "\nYanlış satıra dokunup düzeltebilirsiniz."
         liste.removeAllViews()
-        for (u in s.urunler) liste.addView(satir(
-            if (u.miktar.isNotEmpty()) "${u.ad}\n   ${u.miktar}" else u.ad, tl(u.fiyat, u.para)))
-        val urunToplam = s.urunToplami
+        s.urunler.forEachIndexed { i, u ->
+            liste.addView(satir(if (u.miktar.isNotEmpty()) "${u.ad}\n   ${u.miktar}" else u.ad,
+                tl(u.fiyat, u.para)).apply { setOnClickListener { urunDuzelt(i) } })
+        }
+        liste.addView(Button(this).apply { text = "+ Ürün ekle"; setOnClickListener { urunDuzelt(-1) } })
         liste.addView(View(this).apply { setBackgroundColor(Color.LTGRAY) }, LinearLayout.LayoutParams(-1, 2))
         s.kdv?.let { liste.addView(satir("KDV", tl(it, s.para))) }
-        liste.addView(satir("TOPLAM (fişte)", s.toplam?.let { tl(it, s.para) } ?: "—", true))
-        liste.addView(satir("Ürünlerin toplamı", tl(urunToplam, s.para)))
+        liste.addView(satir("TOPLAM (fişte)", s.toplam?.let { tl(it, s.para) } ?: "okunamadı — dokunun", true)
+            .apply { setOnClickListener { toplamDuzelt() } })
+        liste.addView(satir("Ürünlerin toplamı", tl(s.urunToplami, s.para)))
         if (s.tutuyor) liste.addView(TextView(this).apply {
             text = "✓ Toplam tutuyor"; setTextColor(Color.rgb(0, 140, 60))
         })
         else if (s.toplam != null)
             liste.addView(TextView(this).apply {
-                text = "⚠ Toplamlar tutmuyor; bir satır yanlış okunmuş olabilir. Ham metne bakın."
+                text = "⚠ Toplamlar tutmuyor; yanlış satıra dokunup düzeltin."
                 setTextColor(Color.rgb(200, 90, 0))
             })
+    }
+
+    private fun sayi(t: String) = t.trim().replace(" ", "").let {
+        if (it.contains(",")) FisAyristirici.sayiya(it) else it.toDoubleOrNull()
+    }
+
+    // i = -1 ise yeni ürün
+    private fun urunDuzelt(i: Int) {
+        val s = sonSonuc ?: return
+        val u = s.urunler.getOrNull(i)
+        val adKutu = EditText(this).apply { hint = "Ürün adı"; setText(u?.ad ?: "") }
+        val fiyatKutu = EditText(this).apply {
+            hint = "Fiyat (ör. 156,07)"
+            inputType = android.text.InputType.TYPE_CLASS_NUMBER or android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+            keyListener = android.text.method.DigitsKeyListener.getInstance("0123456789.,")
+            setText(u?.let { "%.2f".format(it.fiyat).replace(".", ",") } ?: "")
+        }
+        val kutu = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(48, 16, 48, 0)
+            addView(adKutu); addView(fiyatKutu)
+        }
+        val d = android.app.AlertDialog.Builder(this)
+            .setTitle(if (u == null) "Ürün ekle" else "Ürünü düzelt")
+            .setView(kutu)
+            .setPositiveButton("Kaydet") { _, _ ->
+                val f = sayi(fiyatKutu.text.toString()) ?: return@setPositiveButton
+                val yeni = Urun(adKutu.text.toString().trim().ifEmpty { "Ürün" }, u?.miktar ?: "", f, s.para)
+                val l = s.urunler.toMutableList()
+                if (u == null) l.add(yeni) else l[i] = yeni
+                sonSonuc = s.copy(urunler = l); listeyiCiz()
+            }
+            .setNegativeButton("Vazgeç", null)
+        if (u != null) d.setNeutralButton("Sil") { _, _ ->
+            sonSonuc = s.copy(urunler = s.urunler.filterIndexed { j, _ -> j != i }); listeyiCiz()
+        }
+        d.show()
+    }
+
+    private fun toplamDuzelt() {
+        val s = sonSonuc ?: return
+        val kutu = EditText(this).apply {
+            hint = "Fişteki toplam"
+            keyListener = android.text.method.DigitsKeyListener.getInstance("0123456789.,")
+            setText(s.toplam?.let { "%.2f".format(it).replace(".", ",") } ?: "")
+        }
+        android.app.AlertDialog.Builder(this).setTitle("Fişteki toplam").setView(kutu)
+            .setPositiveButton("Kaydet") { _, _ ->
+                sonSonuc = s.copy(toplam = sayi(kutu.text.toString())); listeyiCiz()
+            }
+            .setNegativeButton("Vazgeç", null).show()
     }
 
     private fun paylas() {

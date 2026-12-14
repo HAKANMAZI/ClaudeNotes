@@ -39,21 +39,26 @@ def fisi_bul(gri, pay=3):
     x2, y2 = min(200, x2 + pay), min(s.shape[0], y2 + pay)
     return int(x1 / k), int(y1 / k), int(x2 / k), int(y2 / k)
 
-def hazirla(gri, pay=3):
+def hazirla(gri, pay=3, gen=1500, aci=0):
     x1, y1, x2, y2 = fisi_bul(gri, pay)
     ic = (x2 - x1) // 40                        # kenar çöpünü azalt
     kirp = gri[y1:y2, x1 + ic:x2 - ic]
-    olcek = 1500 / kirp.shape[1]                      # yazı yeterince büyük olsun
-    return cv2.resize(kirp, None, fx=olcek, fy=olcek, interpolation=cv2.INTER_CUBIC), (x1, y1, x2, y2)
+    olcek = gen / kirp.shape[1]                       # yazı yeterince büyük olsun
+    k = cv2.resize(kirp, None, fx=olcek, fy=olcek, interpolation=cv2.INTER_CUBIC)
+    if aci:                                           # hafif eğik fişler için döndür
+        h, w = k.shape
+        k = cv2.warpAffine(k, cv2.getRotationMatrix2D((w / 2, h / 2), aci, 1), (w, h),
+                           borderMode=cv2.BORDER_REPLICATE)
+    return k, (x1, y1, x2, y2)
 
 # ---------- 2) Metni ayrıştır ----------
 TUTAR = re.compile(r"(?<![\d,.])(\d{1,3}(?:\.\d{3})+,\d{2}|\d+,\d{2})(?![\d])")
 MIKTAR = re.compile(r"(\d+(?:[.,]\d+)?)\s*(ADET|AD|KG|GR|LT|PK)\b", re.I)
-TOPLAM = re.compile(r"GENEL\s*TOPLAM|\bTOPLAM\b|\bTOTAL\b|\bTUTAR\b", re.I)
+TOPLAM = re.compile(r"GENEL\s*TOPLAM|\bTOPLAM\b|\bTOTAL\b|\bTUTAR|KRED[İI]\s*KART|BR[ÜU]T|NAK[İI]T", re.I)
 KDV = re.compile(r"KDV\s*TUTAR|TOPKDV|TOP\s*KDV", re.I)
 ATLA = re.compile(r"KDV|MATRAH|NAK[İI]T|KRED[İI]|KART|PARA\s*[ÜU]ST|ECR|BANK|F[İI]Ş\s*NO|"
                   r"FAT\s*NO|ETTN|VKN|MERS[İI]S|TARİH|SAAT|Miktar|Fiyat|Yalnız|[İI]ND[İI]R", re.I)
-TARIH = re.compile(r"\b(\d{2}[./-]\d{2}[./-]\d{4})\b")
+TARIH = re.compile(r"\b(0[1-9]|[12]\d|3[01])[./-](0[1-9]|1[0-2])[./-](20\d{2})\b")   # sadece geçerli tarih
 PARA_ISARET = [(r"USD|\$", "USD"), (r"EUR|€", "EUR"), (r"GBP|£", "GBP"), (r"IQD|DİNAR", "IQD")]
 
 def para_bul(metin):
@@ -78,6 +83,9 @@ BUYUK = "A-ZÇĞİÖŞÜ"
 # 1 8683262445097 BASKENT ... (sıra no bazen yanlış okunur, barkod 2+ hane)
 BASLIK = re.compile(r"^\W*(?:\S{1,3}\s+){0,2}\d{2,14}\s+(?!ADET|KG|AD\b|GR|LT)([A-ZÇĞİÖŞÜ].*)$")
 
+# Metro tipi: 2926282017360 0208515 *MUZ ANAMUR ... (barkod sonrası ilk büyük harfli kelimeden)
+BARKODLU = re.compile(rf"\d[\d)(]{{3,}}.*?[*«#»\s]([{BUYUK}]{{3,}}(?:\s.*)?)$")
+
 def kelimeler(t):
     """Sadece büyük harf/rakam kelimeleri al, kenardaki çöpleri at."""
     t = MIKTAR.sub(" ", t)
@@ -97,7 +105,7 @@ def ayristir(metin):
     for satir in map(duzelt, metin.splitlines()):
         satir = satir.strip()
         if not satir: continue
-        if not r["tarih"] and (t := TARIH.search(satir)): r["tarih"] = t.group(1)
+        if not r["tarih"] and (t := TARIH.search(satir)): r["tarih"] = ".".join(t.groups())
         tutarlar = TUTAR.findall(satir)
         if KDV.search(satir) and tutarlar:
             r["kdv"] = sayiya(tutarlar[-1]); ad = []; continue
@@ -107,9 +115,12 @@ def ayristir(metin):
             if tutarlar: ad = []
             continue
         miktar = MIKTAR.search(satir)
-        if b := BASLIK.match(satir):                    # yeni ürün başlığı
+        b = BASLIK.match(satir) or (not tutarlar and BARKODLU.search(satir))
+        if b:                                           # yeni ürün başlığı
             ad = kelimeler(b.group(1))
             if not tutarlar: continue
+        elif ad and tutarlar:                           # başlığın altındaki fiyat satırı
+            pass
         elif not tutarlar or (not miktar and len(tutarlar) < 2 and not kelimeler(satir[:satir.find(tutarlar[0])])):
             if ad and (k := kelimeler(satir)): ad += k  # ad devamı (ör. YAGLI)
             continue
@@ -133,18 +144,20 @@ def puan(r):
     tutuyor = r["toplam"] is not None and abs(top - r["toplam"]) < 0.05
     return (tutuyor, len(r["urunler"]) - sum(u["fiyat"] == 0 for u in r["urunler"]))
 
-DENEMELER = [(3, 4), (6, 4), (3, 6)]          # (kırpma payı, tesseract psm)
+# (kırpma payı, psm, genişlik, açı): toplam tutana kadar sırayla
+DENEMELER = [(3, 4, 1500, 0), (6, 4, 1500, 0), (3, 6, 1500, 0),
+             (3, 4, 2200, 0), (3, 4, 1500, 2), (3, 4, 1500, -2)]
 
 def tara(yol, ayrinti=False):
     gri = cv2.cvtColor(cv2.imread(yol), cv2.COLOR_BGR2GRAY)
     en_iyi = None
-    for pay, psm in DENEMELER:
-        resim, kutu = hazirla(gri, pay)
+    for pay, psm, gen, aci in DENEMELER:
+        resim, kutu = hazirla(gri, pay, gen, aci)
         cv2.imwrite("/tmp/hazir.png", resim)
         metin = subprocess.run(["tesseract", "/tmp/hazir.png", "-", "-l", "tur", "--psm", str(psm)],
                                capture_output=True, text=True).stdout
         r = ayristir(metin)
-        if ayrinti: print("deneme", pay, psm, kutu, puan(r))
+        if ayrinti: print("deneme", pay, psm, gen, aci, puan(r))
         if en_iyi is None or puan(r) > puan(en_iyi): en_iyi = r
         if puan(r)[0]: break                    # toplam tuttu, dur
     return en_iyi
