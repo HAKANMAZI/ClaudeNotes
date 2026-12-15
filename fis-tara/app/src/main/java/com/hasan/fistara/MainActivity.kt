@@ -131,7 +131,7 @@ class MainActivity : ComponentActivity() {
                     if (enIyi == null || sonuc.puan > enIyi.puan) { enIyi = sonuc; enIyiResim = bmp }
                     if (sonuc.tutuyor) break
                 }
-                if (enIyi != null && !enIyi.tutuyor) enIyi = FisAyristirici.oyla(enIyi, sonuclar)
+                enIyi = FisAyristirici.sec(sonuclar)
                 tess.recycle()
                 File(cacheDir, "foto").deleteRecursively()   // çekilen fotoğrafı yer kaplamasın diye sil
                 val onceki = sonSonuc

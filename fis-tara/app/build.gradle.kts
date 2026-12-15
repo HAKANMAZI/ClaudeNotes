@@ -11,8 +11,8 @@ android {
         applicationId = "com.hasan.fistara"
         minSdk = 24
         targetSdk = 34
-        versionCode = 8
-        versionName = "2.6"
+        versionCode = 9
+        versionName = "2.7"
         // Sadece 64 bit telefonlar: APK yarı yarıya küçülür
         ndk { abiFilters += listOf("arm64-v8a") }
     }

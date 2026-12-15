@@ -112,6 +112,7 @@ def ayristir(metin):
     for satir in map(duzelt, metin.splitlines()):
         satir = satir.strip()
         if not satir: continue
+        for t in TARIH.finditer(satir): r.setdefault("tarihler", []).append(".".join(t.groups()))
         if not r["tarih"] and (t := TARIH.search(satir)): r["tarih"] = ".".join(t.groups())
         tutarlar = TUTAR.findall(satir)
         if KDV.search(satir) and tutarlar:
@@ -141,9 +142,11 @@ def ayristir(metin):
         fiyat = sayiya(tutarlar[-1])
         if miktar and fiyat == 0:   # satır tutarı okunamadı: miktar x birim fiyat
             fiyat = round(sayiya(miktar.group(1) + (",0" if "," not in miktar.group(1) else "")) * sayiya(tutarlar[0]), 2)
+        tutarli = False
         if miktar and len(tutarlar) >= 2:
             fiyat = miktar_kontrol(miktar.group(1), sayiya(tutarlar[0]), fiyat)
-        r["urunler"].append({"ad": isim, "miktar": miktar.group(0) if miktar else "",
+            tutarli = miktar_tutarli(miktar.group(1), sayiya(tutarlar[0]), fiyat)
+        r["urunler"].append({"ad": isim, "miktar": miktar.group(0) if miktar else "", "tutarli": tutarli,
                              "fiyat": fiyat, "para": r["para"]})
     r["toplamlar"] = toplamlar
     if toplamlar:   # TUTAR, GENEL TOPLAM... birden çok satır: en çok tekrarlananı al
@@ -155,16 +158,29 @@ def lira_haric(x):
     t = f"{x:.2f}"
     return float(t[1:]) if len(t) >= 6 and t[0] in "4680" else None
 
+KDV_ORANLARI = (1.0, 1.01, 1.10, 1.20)        # Metro gibi fişlerde satır tutarı KDV dahil
+
+def miktar_tutarli(miktar, birim, fiyat):
+    try: q = float(miktar.replace(",", "."))
+    except ValueError: return False
+    return any(abs(fiyat - q * birim * k) <= max(0.05, q * birim * 0.005) for k in KDV_ORANLARI)
+
 def miktar_kontrol(miktar, birim, fiyat):
-    """Satır tutarı ≈ miktar × birim fiyat olmalı. Tutmazsa ₺→4 hatasını dene."""
+    """Satır tutarı ≈ miktar × birim fiyat (× KDV) olmalı. Tutmazsa ₺→4 ya da kesik okuma onar."""
     try: q = float(miktar.replace(",", "."))
     except ValueError: return fiyat
     for b in filter(None, [birim, lira_haric(birim)]):
-        beklenen = q * b
-        tol = max(0.05, beklenen * 0.01)
-        if abs(fiyat - beklenen) <= tol: return fiyat
-        lh = lira_haric(fiyat)
-        if lh is not None and abs(lh - beklenen) <= tol: return lh
+        for k in KDV_ORANLARI:
+            beklenen = round(q * b * k, 2)
+            tol = max(0.05, beklenen * 0.005)
+            if abs(fiyat - beklenen) <= tol: return fiyat
+            lh = lira_haric(fiyat)
+            if lh is not None and abs(lh - beklenen) <= tol: return lh
+            # kesik okuma: 6,33 -> 566,33 (son haneler aynı, en az 3 hane)
+            fs, bs = f"{fiyat:.2f}", f"{beklenen:.2f}"
+            for d in (-0.01, 0, 0.01):                 # kuruş yuvarlaması
+                bs = f"{beklenen + d:.2f}"
+                if len(fs) >= 4 and len(bs) > len(fs) and bs.endswith(fs): return float(bs)
     return fiyat
 
 def adaylar(x):
@@ -215,7 +231,7 @@ def puan(r):
     """Ürünlerin toplamı fişin toplamını tutuyorsa en iyi sonuç budur."""
     top = sum(u["fiyat"] for u in r["urunler"])
     tutuyor = r["toplam"] is not None and abs(top - r["toplam"]) < 0.05
-    dolu = sum(u["fiyat"] > 0 for u in r["urunler"])
+    dolu = sum(u["fiyat"] > 0 for u in r["urunler"]) + sum(u.get("tutarli", False) for u in r["urunler"])
     adli = sum(u["ad"] != "(ad okunamadı)" for u in r["urunler"])
     return (tutuyor, dolu * 10 + adli)
 
@@ -249,8 +265,15 @@ def tara(yol, ayrinti=False):
         sonuclar.append(r)
         if ayrinti: print("deneme", pay, psm, gen, aci, puan(r), [(u["ad"][:12], u["fiyat"]) for u in r["urunler"]])
         if en_iyi is None or puan(r) > puan(en_iyi): en_iyi = r
-        if puan(r)[0]: return r                 # toplam tuttu, dur
-    return oyla(en_iyi, sonuclar)
+        if puan(r)[0]: break                    # toplam tuttu, dur
+    if not puan(en_iyi)[0]:      # toplam tutmadı: eşit puanda diğer denemelerle en çok uyuşanı seç
+        def ortak(r):
+            return sum(any(abs(v["fiyat"] - u["fiyat"]) < .005 for v in o["urunler"])
+                       for u in r["urunler"] for o in sonuclar if o is not r)
+        en_iyi = max(sonuclar, key=lambda r: (puan(r), ortak(r)))
+    tarihler = [t for r in sonuclar for t in r.get("tarihler", [])]
+    if tarihler: en_iyi["tarih"] = max(set(tarihler), key=tarihler.count)   # tarih oylaması
+    return en_iyi if puan(en_iyi)[0] else oyla(en_iyi, sonuclar)
 
 if __name__ == "__main__":
     r = tara(sys.argv[1], "-v" in sys.argv)

@@ -5,20 +5,37 @@ package com.hasan.fistara
 //   EKMEK %1            *15,00            (ad ve fiyat aynı satırda)
 //   1 8683262445097 BASKENT SUT ...       (ad üstte,
 //     1 ADET  ₺449,00  1  ₺0,00  ₺449,00   fiyat alt satırda)
-data class Urun(val ad: String, val miktar: String, val fiyat: Double, val para: String)
+data class Urun(val ad: String, val miktar: String, val fiyat: Double, val para: String,
+                val tutarli: Boolean = false)   // fiyat = miktar × birim fiyat mı
 data class FisSonuc(
     val urunler: List<Urun>, val toplam: Double?, val kdv: Double?,
-    val tarih: String?, val para: String, val metin: String = ""
+    val tarih: String?, val para: String, val metin: String = "",
+    val tarihler: List<String> = emptyList()
 ) {
     val urunToplami get() = urunler.sumOf { it.fiyat }
     val tutuyor get() = toplam != null && kotlin.math.abs(urunToplami - toplam) < 0.05
     // Toplam tutuyorsa en iyi sonuç; değilse fiyatlı ve adı okunan ürünü çok olan
-    val puan get() = (if (tutuyor) 1000 else 0) + urunler.count { it.fiyat > 0 } * 10 +
+    val puan get() = (if (tutuyor) 1000 else 0) + (urunler.count { it.fiyat > 0 } + urunler.count { it.tutarli }) * 10 +
             urunler.count { it.ad != FisAyristirici.OKUNAMADI }
 }
 
 object FisAyristirici {
     const val OKUNAMADI = "(ad okunamadı)"
+
+    // Denemelerden en iyisini seç: toplam tutan; yoksa puanı yüksek ve diğerleriyle en çok uyuşan
+    fun sec(sonuclar: List<FisSonuc>): FisSonuc {
+        sonuclar.firstOrNull { it.tutuyor }?.let { return tarihOyla(it, sonuclar) }
+        fun ortak(r: FisSonuc) = r.urunler.sumOf { u ->
+            sonuclar.count { o -> o !== r && o.urunler.any { kotlin.math.abs(it.fiyat - u.fiyat) < 0.005 } }
+        }
+        val enIyi = sonuclar.maxWith(compareBy<FisSonuc>({ it.puan }, { ortak(it) }))
+        return oyla(tarihOyla(enIyi, sonuclar), sonuclar)
+    }
+
+    private fun tarihOyla(r: FisSonuc, sonuclar: List<FisSonuc>): FisSonuc {
+        val t = sonuclar.flatMap { it.tarihler }
+        return if (t.isEmpty()) r else r.copy(tarih = t.groupingBy { it }.eachCount().maxBy { it.value }.key)
+    }
 
     // Toplam okunamadıysa: her ürünün fiyatını denemeler arasında oyla
     fun oyla(enIyi: FisSonuc, sonuclar: List<FisSonuc>): FisSonuc {
@@ -62,15 +79,29 @@ object FisAyristirici {
         return if (t.length >= 6 && t[0] in "4680") t.substring(1).toDoubleOrNull() else null
     }
 
-    // Satır tutarı ≈ miktar × birim fiyat olmalı. Tutmazsa ₺→4 hatasını dene.
+    // Metro gibi fişlerde satır tutarı KDV dahil
+    private val KDV_ORANLARI = listOf(1.0, 1.01, 1.10, 1.20)
+
+    private fun miktarTutarli(miktar: String, birim: Double, fiyat: Double): Boolean {
+        val q = miktar.replace(",", ".").toDoubleOrNull() ?: return false
+        return KDV_ORANLARI.any { k -> kotlin.math.abs(fiyat - q * birim * k) <= maxOf(0.05, q * birim * 0.005) }
+    }
+
+    // Satır tutarı ≈ miktar × birim fiyat (× KDV) olmalı. Tutmazsa ₺→4 ya da kesik okumayı onar.
     private fun miktarKontrol(miktar: String, birim: Double, fiyat: Double): Double {
         val q = miktar.replace(",", ".").toDoubleOrNull() ?: return fiyat
-        for (b in listOfNotNull(birim, liraHaric(birim))) {
-            val beklenen = q * b
-            val tol = maxOf(0.05, beklenen * 0.01)
+        fun yazi(x: Double) = String.format(java.util.Locale.US, "%.2f", x)
+        for (b in listOfNotNull(birim, liraHaric(birim))) for (k in KDV_ORANLARI) {
+            val beklenen = Math.round(q * b * k * 100) / 100.0
+            val tol = maxOf(0.05, beklenen * 0.005)
             if (kotlin.math.abs(fiyat - beklenen) <= tol) return fiyat
             val lh = liraHaric(fiyat)
             if (lh != null && kotlin.math.abs(lh - beklenen) <= tol) return lh
+            val fs = yazi(fiyat)                       // kesik okuma: 6,33 -> 566,33
+            for (d in listOf(-0.01, 0.0, 0.01)) {
+                val bs = yazi(beklenen + d)
+                if (fs.length >= 4 && bs.length > fs.length && bs.endsWith(fs)) return bs.toDouble()
+            }
         }
         return fiyat
     }
@@ -166,11 +197,13 @@ object FisAyristirici {
         val toplamlar = mutableListOf<Double>()
         var kdv: Double? = null
         var tarih: String? = null
+        val tarihler = mutableListOf<String>()
         var ad = mutableListOf<String>()      // fiyatı alt satırda olan ürün adı
 
         for (ham in hamMetin.lines()) {
             val satir = duzelt(ham).trim()
             if (satir.isEmpty()) continue
+            TARIH.findAll(satir).forEach { tarihler.add(it.groupValues.drop(1).joinToString(".")) }
             if (tarih == null) TARIH.find(satir)?.let { tarih = it.groupValues.drop(1).joinToString(".") }
             val tutarlar = TUTAR.findAll(satir).map { it.groupValues[1] }.toList()
             if (KDV.containsMatchIn(satir) && tutarlar.isNotEmpty()) {
@@ -207,12 +240,15 @@ object FisAyristirici {
                 fiyat = Math.round(sayiya(miktar.groupValues[1].let { if ("," in it) it else "$it,0" }) *
                         sayiya(tutarlar[0]) * 100) / 100.0
             }
-            if (miktar != null && tutarlar.size >= 2)
+            var tutarli = false
+            if (miktar != null && tutarlar.size >= 2) {
                 fiyat = miktarKontrol(miktar.groupValues[1], sayiya(tutarlar[0]), fiyat)
-            urunler.add(Urun(isim, miktar?.value ?: "", fiyat, para))
+                tutarli = miktarTutarli(miktar.groupValues[1], sayiya(tutarlar[0]), fiyat)
+            }
+            urunler.add(Urun(isim, miktar?.value ?: "", fiyat, para, tutarli))
         }
         // TUTAR, GENEL TOPLAM... birden çok satır: en çok tekrarlananı al
         val toplam = toplamlar.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
-        return onar(FisSonuc(urunler, toplam, kdv, tarih, para, hamMetin), toplamlar)
+        return onar(FisSonuc(urunler, toplam, kdv, tarih, para, hamMetin, tarihler), toplamlar)
     }
 }
