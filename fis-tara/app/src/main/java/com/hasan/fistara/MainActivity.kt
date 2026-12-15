@@ -32,6 +32,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Başlıkta sürüm: hangi sürümün kurulu olduğu görünsün
+        runCatching { title = "Fiş Tara " + packageManager.getPackageInfo(packageName, 0).versionName }
         val dp = resources.displayMetrics.density
         val kok = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL

@@ -151,6 +151,7 @@ def ayristir(metin):
         r["urunler"].append({"ad": isim, "miktar": miktar.group(0) if miktar else "", "tutarli": tutarli,
                              "fiyat": fiyat, "para": r["para"]})
     r["toplamlar"] = toplamlar
+    genel_onar(r, metin)
     if toplamlar:   # TUTAR, GENEL TOPLAM... birden çok satır: en çok tekrarlananı al
         r["toplam"] = max(toplamlar, key=lambda x: (toplamlar.count(x), toplamlar.index(x)))
     return onar(r)
@@ -196,6 +197,21 @@ def kesik_onar(fiyat, tutarlar):
                 bs = f"{round(d * k, 2) + e:.2f}"
                 if len(bs) > len(fs) and bs.endswith(fs): return float(bs)
     return fiyat
+
+def genel_onar(r, metin):
+    """Kesik fiyat (6,33): fişte en az 2 kez geçen bir tutarın (566,33) son haneleriyse onu kullan."""
+    tum = [sayiya(t) for t in TUTAR.findall("\n".join(map(duzelt, metin.splitlines())))]
+    if not tum: return
+    tavan = max(tum)
+    for u in r["urunler"]:
+        fs = f"{u['fiyat']:.2f}"
+        if len(fs) > 5: continue                          # sadece kısa (≤ 9,99..99,99) fiyatlar
+        aday = [t for t in set(tum) if tum.count(t) >= 2 and len(f"{t:.2f}") > len(fs)
+                and f"{t:.2f}".endswith(fs)]
+        if not aday: continue
+        yeni = max(aday, key=tum.count)
+        if sum(v["fiyat"] for v in r["urunler"]) - u["fiyat"] + yeni <= tavan + 0.05:
+            u["fiyat"] = yeni
 
 def adaylar(x):
     return [x] + ([lira_haric(x)] if lira_haric(x) is not None else [])

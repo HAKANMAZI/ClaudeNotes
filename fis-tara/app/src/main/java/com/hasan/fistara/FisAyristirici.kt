@@ -92,6 +92,24 @@ object FisAyristirici {
         return fiyat
     }
 
+    // Kesik fiyat (6,33): fişte en az 2 kez geçen bir tutarın (566,33) son haneleriyse onu kullan
+    private fun genelOnar(urunler: List<Urun>, metin: String): List<Urun> {
+        fun yazi(x: Double) = String.format(java.util.Locale.US, "%.2f", x)
+        val tum = metin.lines().flatMap { l -> TUTAR.findAll(duzelt(l)).map { sayiya(it.groupValues[1]) }.toList() }
+        if (tum.isEmpty()) return urunler
+        val tavan = tum.max()
+        val sonuc = urunler.toMutableList()
+        for (i in sonuc.indices) {
+            val fs = yazi(sonuc[i].fiyat)
+            if (fs.length > 5) continue                      // sadece kısa fiyatlar
+            val aday = tum.toSet().filter { t -> tum.count { it == t } >= 2 && yazi(t).length > fs.length && yazi(t).endsWith(fs) }
+            if (aday.isEmpty()) continue
+            val yeni = aday.maxBy { t -> tum.count { it == t } }
+            if (sonuc.sumOf { it.fiyat } - sonuc[i].fiyat + yeni <= tavan + 0.05) sonuc[i] = sonuc[i].copy(fiyat = yeni)
+        }
+        return sonuc
+    }
+
     // Metro gibi fişlerde satır tutarı KDV dahil
     private val KDV_ORANLARI = listOf(1.0, 1.01, 1.10, 1.20)
 
@@ -264,6 +282,6 @@ object FisAyristirici {
         }
         // TUTAR, GENEL TOPLAM... birden çok satır: en çok tekrarlananı al
         val toplam = toplamlar.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
-        return onar(FisSonuc(urunler, toplam, kdv, tarih, para, hamMetin, tarihler), toplamlar)
+        return onar(FisSonuc(genelOnar(urunler, hamMetin), toplam, kdv, tarih, para, hamMetin, tarihler), toplamlar)
     }
 }
