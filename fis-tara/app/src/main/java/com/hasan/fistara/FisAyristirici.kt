@@ -79,6 +79,19 @@ object FisAyristirici {
         return if (t.length >= 6 && t[0] in "4680") t.substring(1).toDoubleOrNull() else null
     }
 
+    // Fiyat kesik okunduysa (566,33 -> 6,33): satırdaki diğer tutar × KDV'nin son haneleri mi?
+    private fun kesikOnar(fiyat: Double, tutarlar: List<String>): Double {
+        fun yazi(x: Double) = String.format(java.util.Locale.US, "%.2f", x)
+        val fs = yazi(fiyat)
+        val digerleri = tutarlar.dropLast(1).map { sayiya(it) }
+        if (digerleri.isEmpty() || fiyat >= digerleri.max() / 5) return fiyat    // makul, dokunma
+        for (d in digerleri) for (k in KDV_ORANLARI) for (e in listOf(-0.01, 0.0, 0.01)) {
+            val bs = yazi(Math.round(d * k * 100) / 100.0 + e)
+            if (bs.length > fs.length && bs.endsWith(fs)) return bs.toDouble()
+        }
+        return fiyat
+    }
+
     // Metro gibi fişlerde satır tutarı KDV dahil
     private val KDV_ORANLARI = listOf(1.0, 1.01, 1.10, 1.20)
 
@@ -167,6 +180,7 @@ object FisAyristirici {
         .replace(Regex("""(?<=\d)[Il|](?=\d)|(?<=[^\w])[Iil](?=\d)"""), "1")
         .replace(Regex("""(?<=[vVuUbLtyY(&£])[iIl](?=\d)"""), "1")   // vi35,00 -> v135,00
         .replace(Regex("""(?<![\w,])[oO],(?=\d{2})"""), "0,")        // vo,00 -> v0,00
+        .replace(Regex("""(?<![\d,])[)D\]]\s*[,.](\d{3})\s*K[G6]"""), "0,$1KG")   // ),708KG -> 0,708KG
         .replace(Regex("""(?<=\d),\s(?=\d{2}\b)"""), ",")             // 156, 07 -> 156,07
         .replace(Regex("""(?<=\d)K6\b"""), "KG")
 
@@ -241,6 +255,7 @@ object FisAyristirici {
                         sayiya(tutarlar[0]) * 100) / 100.0
             }
             var tutarli = false
+            if (tutarlar.size >= 2) fiyat = kesikOnar(fiyat, tutarlar)
             if (miktar != null && tutarlar.size >= 2) {
                 fiyat = miktarKontrol(miktar.groupValues[1], sayiya(tutarlar[0]), fiyat)
                 tutarli = miktarTutarli(miktar.groupValues[1], sayiya(tutarlar[0]), fiyat)

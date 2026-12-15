@@ -83,6 +83,7 @@ def duzelt(satir):
     satir = re.sub(r"(?<=\d)[Il|](?=\d)|(?<=[^\w])[Iil](?=\d)", "1", satir)
     satir = re.sub(r"(?<=[vVuUbLtyY(&£])[iIl](?=\d)", "1", satir)        # vi35,00 -> v135,00
     satir = re.sub(r"(?<![\w,])[oO],(?=\d{2})", "0,", satir)          # vo,00 -> v0,00
+    satir = re.sub(r"(?<![\d,])[)D\]]\s*[,.](\d{3})\s*K[G6]", r"0,\1KG", satir)   # ),708KG -> 0,708KG
     satir = re.sub(r"(?<=\d),\s(?=\d{2}\b)", ",", satir)                 # 156, 07 -> 156,07
     return re.sub(r"(?<=\d)K6\b", "KG", satir)                        # K6 -> KG
 
@@ -143,6 +144,7 @@ def ayristir(metin):
         if miktar and fiyat == 0:   # satır tutarı okunamadı: miktar x birim fiyat
             fiyat = round(sayiya(miktar.group(1) + (",0" if "," not in miktar.group(1) else "")) * sayiya(tutarlar[0]), 2)
         tutarli = False
+        if len(tutarlar) >= 2: fiyat = kesik_onar(fiyat, tutarlar)
         if miktar and len(tutarlar) >= 2:
             fiyat = miktar_kontrol(miktar.group(1), sayiya(tutarlar[0]), fiyat)
             tutarli = miktar_tutarli(miktar.group(1), sayiya(tutarlar[0]), fiyat)
@@ -181,6 +183,18 @@ def miktar_kontrol(miktar, birim, fiyat):
             for d in (-0.01, 0, 0.01):                 # kuruş yuvarlaması
                 bs = f"{beklenen + d:.2f}"
                 if len(fs) >= 4 and len(bs) > len(fs) and bs.endswith(fs): return float(bs)
+    return fiyat
+
+def kesik_onar(fiyat, tutarlar):
+    """Fiyat kesik okunduysa (566,33 -> 6,33): satırdaki diğer tutar × KDV'nin son haneleri mi?"""
+    fs = f"{fiyat:.2f}"
+    digerleri = [sayiya(t) for t in tutarlar[:-1]]
+    if not digerleri or fiyat >= max(digerleri) / 5: return fiyat     # makul, dokunma
+    for d in digerleri:
+        for k in KDV_ORANLARI:
+            for e in (-0.01, 0, 0.01):
+                bs = f"{round(d * k, 2) + e:.2f}"
+                if len(bs) > len(fs) and bs.endswith(fs): return float(bs)
     return fiyat
 
 def adaylar(x):
