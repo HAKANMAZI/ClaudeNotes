@@ -1310,7 +1310,10 @@ function openFin(t,day,rec){const y=t==="yatirim"||t==="birikim",V=(k,d)=>esc(re
     const n=t==="gelir"?Math.max(1,Math.min(24,+g("fr")||1)):1,[yy,m,dd]=g("fd").split("-").map(Number),v=g("fv")?num(g("fv")):NaN;
     for(let i=0;i<n;i++){const last=new Date(yy,m+i,0).getDate(),o={id:"f"+Date.now()+i,fin:true,t,ad,tutar:tt,tarih:ymd(new Date(yy,m-1+i,Math.min(dd,last))),tur:y?g("fk"):""};if(not)o.not=not;if(i===0)medYaz(o,MM);
       if(y&&v>=0)o.deger=v;await saveF(o,true)}
-    cm=new Date(g("fd")+"T00:00:00");cm.setDate(1);d.remove();render()}}
+    cm=new Date(g("fd")+"T00:00:00");cm.setDate(1);
+    /* Takvimde "Harcama" filtresi açıkken eklenen gelir görünmezdi: Finans filtresine geç ve o günü seç */
+    if(tab==="c"&&cf!=="fin"&&cf!=="all"){cf="fin";try{localStorage.setItem("calF","fin")}catch(e){}}if(tab==="c")sel=g("fd");
+    d.remove();render()}}
 /* Gelir, yatırım veya hayır kaydını düzenleme formunda açar. */
 function editFin(id){const r=F.find(x=>x.id===id);if(r)openFin(r.t,null,r)}
 /* Finans sekmesi: gelir, gider, net, harcanabilir kalan ve varlıklar. */
