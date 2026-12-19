@@ -701,7 +701,7 @@ function gunlukV(v){const td=ymd(new Date()),y=gm.getFullYear(),m=gm.getMonth(),
   const ML=G.filter(a=>(a.tarih||"").startsWith(pre)),cnt={1:0,2:0,3:0,4:0,5:0};ML.forEach(a=>{if(a.mood)cnt[a.mood]++});const tot=Object.values(cnt).reduce((a,b)=>a+b,0),gunS=new Set(ML.map(a=>a.tarih)).size;
   const ozet=`<div class="gsum"><div class="row"><b>${MN[m]} özeti</b><span class="mu">${gunS} gün yazıldı · ${ML.length} kayıt</span></div>${tot?`<div class="gbar">${[5,4,3,2,1].filter(k=>cnt[k]).map(k=>`<i style="flex:${cnt[k]};background:${MO[k][2]}" title="${MO[k][1]}"></i>`).join("")}</div><div class="gleg">${[5,4,3,2,1].map(k=>`<span>${MO[k][0]} ${cnt[k]}</span>`).join("")}</div>`:`<div class="mu" style="font-size:13px;margin-top:4px">Ruh hali seçtikçe burada ayın renk dağılımı görünür.</div>`}</div>`;
   /* Zaman çizelgesi: ayın günlükleri, yeniden eskiye */
-  const dun=ymd(new Date(Date.now()-864e5)),lbl=k=>{const d=new Date(k+"T00:00:00"),dm=d.getDate()+"."+(d.getMonth()+1);return k===td?"BUGÜN, "+dm:k===dun?"DÜN, "+dm:GN[d.getDay()].toLocaleUpperCase("tr")+" "+dm};
+  const dun=ymd(new Date(Date.now()-864e5)),lbl=k=>{const d=new Date(k+"T00:00:00"),dm=trT(k);return k===td?"BUGÜN, "+dm:k===dun?"DÜN, "+dm:GN[d.getDay()].toLocaleUpperCase("tr")+" "+dm};
   /* Arama: doluysa tüm günlüklerde (başlık, metin, etiket, ruh hali) arar; boşsa bu ayı gösterir */
   const gtl=q=>{const T=sn(q||"").split(" ").filter(Boolean),src=T.length?G.filter(a=>{const h=sn([a.baslik,a.metin,(a.etk||[]).join(" "),a.mood&&MO[a.mood]?MO[a.mood][1]:"",a.tarih].join(" "));return T.every(w=>h.includes(w))}):ML;
   const TL2=src.slice().sort((a,b)=>(b.tarih||"").localeCompare(a.tarih||"")||(b.saat||"").localeCompare(a.saat||""));let ld="";
