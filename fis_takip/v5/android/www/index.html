@@ -584,7 +584,7 @@ function openAjd(t,day,rec){document.querySelectorAll(".ov").forEach(x=>x.remove
    <label class="mu">Neler yaptın?</label><div class="getk">${ETK.map(x=>`<button type="button" data-et="${esc(x)}" class="${(r.etk||[]).includes(x)?"on":""}">${esc(x)}</button>`).join("")}</div>`:""}
   <label class="mu">${t==="gunluk"?"Bugün neler oldu?":t==="not"?"Yeni kayıt":"Açıklama"}</label><textarea id="am" class="${t==="gunluk"?"gn":""}" rows="${t==="gunluk"?6:3}"${t==="not"?' placeholder="Yaz… örn. bu ay 30k"':""}>${t==="not"?"":esc(r.metin||"")}</textarea>
   ${t==="not"?`<div class="row" style="align-items:center;margin:2px 0 6px"><input id="grd" type="hidden" value="${ymd(new Date())}"><button type="button" id="grb" style="flex:1">+ Ekle</button></div>
-   <div class="mu" id="grs" style="min-height:18px;margin-bottom:6px">İpucu: <b>@</b> yazınca bugünün tarihi eklenir. Eklediklerin kendiliğinden kaydedilir.</div><div id="grl"></div>`:""}
+   <div class="mu" id="grs" style="min-height:18px;margin-bottom:6px">Bugünün tarihiyle eklenir ve kendiliğinden kaydedilir.</div><div id="grl"></div>`:""}
   <div class="mst" id="ams"></div><label class="mbtn" id="amb">📷 Fotoğraf / 🎥 Video ekle${proVar()?"":" ⭐"}<input id="amf" type="file" accept="image/*,video/*" multiple hidden></label><div class="mu" id="amu" style="margin:-2px 0 8px"></div>
   ${tm?`<div class="row"><div style="flex:1"><label class="mu">🔁 Tekrar</label><select id="ar">${TKR.map(([v,x])=>`<option value="${v}"${(hh.p||"")===v?" selected":""}>${x}</option>`).join("")}</select></div>${t==="hatirlatma"?`<div style="flex:1"><label class="mu">Kaç gün önce</label><select id="ag">${[0,1,3,7,15].map(x=>`<option value="${x}"${(hh.g??1)===x?" selected":""}>${x?x+" gün":"Aynı gün"}</option>`).join("")}</select></div>`:""}</div>`:""}
   </div><div class="row">${rec?`<button class="g" id="adel">Sil</button>`:""}<button class="g" id="ax">İptal</button><button id="asv">Kaydet</button></div></div>`,"sheet");
@@ -1296,10 +1296,6 @@ async function saveF(r,add){if(add)F.push(r);
   if(col){try{await col.doc(r.id).set(r)}catch(e){bilgi("Kaydedilemedi: "+((e&&e.message)||e))}}else{try{localStorage.setItem("fis_fin",JSON.stringify(F))}catch(e){}}}
 /* Gelir, yatırım veya birikim kaydını siler. */
 /* Ekranda tarih: gün.ay.yıl (17.12.2026) */
-/* Yazı alanında "@" yazınca bugünün tarihini ekler (ör. @19.12.2026). E-posta gibi kelime içindeki @ için çalışmaz. */
-document.addEventListener("input",e=>{const t=e.target;if(!t||t.tagName!=="TEXTAREA")return;const p=t.selectionStart;if(!p||t.value[p-1]!=="@"||p!==t.selectionEnd)return;
-  const b=p>1?t.value[p-2]:"";if(b&&!/\s/.test(b))return;if(/^\d/.test(t.value.slice(p)))return;
-  t.setRangeText(trT(ymd(new Date()))+" ",p,p,"end");t.dispatchEvent(new Event("input",{bubbles:true}))},true);
 function trT(k){k=String(k||"");return /^\d{4}-\d\d-\d\d$/.test(k)?k.slice(8)+"."+k.slice(5,7)+"."+k.slice(0,4):k}
 async function delFs(ids){const S=new Set(ids);F.filter(x=>S.has(x.id)).forEach(x=>medTemiz(x));F=F.filter(x=>!S.has(x.id));
   if(col){for(const id of ids){try{await col.doc(id).delete()}catch(e){}}}else{try{localStorage.setItem("fis_fin",JSON.stringify(F))}catch(e){}}render()}
